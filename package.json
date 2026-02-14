@@ -2,7 +2,7 @@
   "name": "nexus-ide",
   "version": "1.0.0",
   "description": "NEXUS IDE — AI-Powered IDE with Multi-Agent Orchestration",
-  "main": "dist/main/index.js",
+  "main": "out/main/index.js",
   "scripts": {
     "dev": "concurrently \"npm run dev:main\" \"npm run dev:renderer\"",
     "dev:main": "electron-vite dev",
