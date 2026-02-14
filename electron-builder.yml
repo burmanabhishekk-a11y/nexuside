@@ -6,6 +6,7 @@ directories:
   output: release/${version}
 
 files:
+  - out/**/*
   - dist/**/*
   - node_modules/**/*
 

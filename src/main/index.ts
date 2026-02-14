@@ -178,6 +178,19 @@ class NexusIDE {
       }
     });
 
+    ipcMain.handle('fs:copyFile', async (_event, sourcePath: string, destPath: string) => {
+      try {
+        fs.copyFileSync(sourcePath, destPath);
+        return true;
+      } catch (err: any) {
+        throw new Error(`Failed to copy file: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('fs:exists', async (_event, targetPath: string) => {
+      return fs.existsSync(targetPath);
+    });
+
     // ===== DIALOG =====
     const { dialog, shell, clipboard } = require('electron');
 
