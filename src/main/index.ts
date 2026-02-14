@@ -1,5 +1,7 @@
-import { app, BrowserWindow, ipcMain, Menu } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, dialog, shell, clipboard } from 'electron';
 import path from 'path';
+import fs from 'fs';
+import git from 'isomorphic-git';
 
 class NexusIDE {
   private mainWindow: BrowserWindow | null = null;
@@ -220,6 +222,229 @@ class NexusIDE {
     // ===== APP INFO =====
     ipcMain.handle('app:getVersion', async () => app.getVersion());
     ipcMain.handle('app:getPlatform', async () => process.platform);
+
+    // ===== GIT =====
+    ipcMain.handle('git:status', async (_event, dir: string) => {
+      try {
+        const status = await git.statusMatrix({ fs, dir });
+        return status.map(([filepath, headStatus, workdirStatus, stageStatus]) => ({
+          filepath,
+          head: headStatus,
+          workdir: workdirStatus,
+          stage: stageStatus,
+        }));
+      } catch (err: any) {
+        throw new Error(`Git status failed: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('git:log', async (_event, dir: string, depth: number = 10) => {
+      try {
+        const commits = await git.log({ fs, dir, depth });
+        return commits.map(c => ({
+          oid: c.oid,
+          message: c.commit.message,
+          author: c.commit.author.name,
+          email: c.commit.author.email,
+          timestamp: (c.commit as any).committer?.timestamp || 0,
+        }));
+      } catch (err: any) {
+        throw new Error(`Git log failed: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('git:branch', async (_event, dir: string) => {
+      try {
+        const branches = await git.listBranches({ fs, dir });
+        const current = await git.currentBranch({ fs, dir });
+        return { branches, current };
+      } catch (err: any) {
+        throw new Error(`Git branch failed: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('git:add', async (_event, dir: string, filepath: string) => {
+      try {
+        await git.add({ fs, dir, filepath });
+        return true;
+      } catch (err: any) {
+        throw new Error(`Git add failed: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('git:commit', async (_event, dir: string, message: string, author?: { name: string; email: string }) => {
+      try {
+        const sha = await git.commit({
+          fs, dir, message, author: author || { name: 'Nexus IDE', email: 'nexus@ide.local' }
+        });
+        return sha;
+      } catch (err: any) {
+        throw new Error(`Git commit failed: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('git:isRepo', async (_event, dir: string) => {
+      try {
+        await git.findRoot({ fs, filepath: dir });
+        return true;
+      } catch {
+        return false;
+      }
+    });
+
+    // ===== DATABASE =====
+    // SQLite
+    const sqliteConnections = new Map<string, any>();
+
+    ipcMain.handle('db:sqlite:connect', async (_event, id: string, dbPath: string) => {
+      try {
+        const Database = require('better-sqlite3');
+        const db = new Database(dbPath);
+        sqliteConnections.set(id, db);
+        return true;
+      } catch (err: any) {
+        throw new Error(`Failed to connect: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('db:sqlite:query', async (_event, id: string, sql: string) => {
+      try {
+        const db = sqliteConnections.get(id);
+        if (!db) throw new Error('Database not connected');
+        const stmt = db.prepare(sql);
+        return stmt.all();
+      } catch (err: any) {
+        throw new Error(`Query failed: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('db:sqlite:tables', async (_event, id: string) => {
+      try {
+        const db = sqliteConnections.get(id);
+        if (!db) throw new Error('Database not connected');
+        const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all();
+        return tables.map((t: any) => t.name);
+      } catch (err: any) {
+        throw new Error(`Failed to get tables: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('db:sqlite:schema', async (_event, id: string, table: string) => {
+      try {
+        const db = sqliteConnections.get(id);
+        if (!db) throw new Error('Database not connected');
+        const schema = db.prepare(`PRAGMA table_info(${table})`).all();
+        return schema;
+      } catch (err: any) {
+        throw new Error(`Failed to get schema: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('db:sqlite:disconnect', async (_event, id: string) => {
+      try {
+        const db = sqliteConnections.get(id);
+        if (db) db.close();
+        sqliteConnections.delete(id);
+        return true;
+      } catch (err: any) {
+        throw new Error(`Disconnect failed: ${err.message}`);
+      }
+    });
+
+    // PostgreSQL
+    const pgConnections = new Map<string, any>();
+
+    ipcMain.handle('db:postgres:connect', async (_event, id: string, connectionString: string) => {
+      try {
+        const { Client } = require('pg');
+        const client = new Client({ connectionString });
+        await client.connect();
+        pgConnections.set(id, client);
+        return true;
+      } catch (err: any) {
+        throw new Error(`Failed to connect: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('db:postgres:query', async (_event, id: string, sql: string) => {
+      try {
+        const client = pgConnections.get(id);
+        if (!client) throw new Error('Database not connected');
+        const result = await client.query(sql);
+        return result.rows;
+      } catch (err: any) {
+        throw new Error(`Query failed: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('db:postgres:tables', async (_event, id: string) => {
+      try {
+        const client = pgConnections.get(id);
+        if (!client) throw new Error('Database not connected');
+        const result = await client.query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'");
+        return result.rows.map((r: any) => r.table_name);
+      } catch (err: any) {
+        throw new Error(`Failed to get tables: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('db:postgres:disconnect', async (_event, id: string) => {
+      try {
+        const client = pgConnections.get(id);
+        if (client) await client.end();
+        pgConnections.delete(id);
+        return true;
+      } catch (err: any) {
+        throw new Error(`Disconnect failed: ${err.message}`);
+      }
+    });
+
+    // MySQL
+    const mysqlConnections = new Map<string, any>();
+
+    ipcMain.handle('db:mysql:connect', async (_event, id: string, config: { host: string; port: number; user: string; password: string; database: string }) => {
+      try {
+        const mysql = require('mysql2/promise');
+        const connection = await mysql.createConnection(config);
+        mysqlConnections.set(id, connection);
+        return true;
+      } catch (err: any) {
+        throw new Error(`Failed to connect: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('db:mysql:query', async (_event, id: string, sql: string) => {
+      try {
+        const conn = mysqlConnections.get(id);
+        if (!conn) throw new Error('Database not connected');
+        const [rows] = await conn.execute(sql);
+        return rows;
+      } catch (err: any) {
+        throw new Error(`Query failed: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('db:mysql:tables', async (_event, id: string) => {
+      try {
+        const conn = mysqlConnections.get(id);
+        if (!conn) throw new Error('Database not connected');
+        const [rows] = await conn.execute('SHOW TABLES');
+        return rows.map((r: any) => Object.values(r)[0]);
+      } catch (err: any) {
+        throw new Error(`Failed to get tables: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('db:mysql:disconnect', async (_event, id: string) => {
+      try {
+        const conn = mysqlConnections.get(id);
+        if (conn) await conn.end();
+        mysqlConnections.delete(id);
+        return true;
+      } catch (err: any) {
+        throw new Error(`Disconnect failed: ${err.message}`);
+      }
+    });
   }
 }
 

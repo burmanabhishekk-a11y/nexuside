@@ -3,6 +3,9 @@ import { useLayoutStore } from '../../store/layoutStore';
 import { FileExplorer } from '../FileExplorer/FileExplorer';
 import { SearchPanel } from '../Search/SearchPanel';
 import { GitPanel } from '../Git/GitPanel';
+import { DatabasePanel } from '../Database/DatabasePanel';
+import { ExtensionsPanel } from '../Extensions/ExtensionsPanel';
+import { SettingsPanel } from '../Settings/SettingsPanel';
 
 const SIDEBAR_TITLES: Record<string, string> = {
   explorer: 'EXPLORER',
@@ -31,20 +34,10 @@ export function Sidebar() {
         {activeSidebarView === 'explorer' && <FileExplorer />}
         {activeSidebarView === 'search' && <SearchPanel />}
         {activeSidebarView === 'git' && <GitPanel />}
-        {activeSidebarView === 'database' && <PlaceholderPanel icon="🗄️" name="Database Explorer" />}
-        {activeSidebarView === 'extensions' && <PlaceholderPanel icon="🧩" name="Extensions" />}
-        {activeSidebarView === 'settings' && <PlaceholderPanel icon="⚙️" name="Settings" />}
+        {activeSidebarView === 'database' && <DatabasePanel />}
+        {activeSidebarView === 'extensions' && <ExtensionsPanel />}
+        {activeSidebarView === 'settings' && <SettingsPanel />}
       </div>
-    </div>
-  );
-}
-
-function PlaceholderPanel({ icon, name }: { icon: string; name: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center h-full text-[#6e7681] px-4">
-      <div className="text-3xl mb-3">{icon}</div>
-      <div className="text-sm font-medium text-[#8b949e] mb-1">{name}</div>
-      <div className="text-xs text-center text-[#6e7681]">Coming soon</div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 // ===== Database Types =====
 
-export type DatabaseDriver = 'sqlite' | 'postgresql' | 'mysql' | 'mongodb' | 'redis' | 'duckdb';
+export type DatabaseDriver = 'sqlite' | 'postgresql' | 'mysql' | 'mongodb' | 'redis' | 'duckdb' | 'insforge';
 
 export interface DatabaseConnection {
   id: string;
