@@ -30,6 +30,8 @@ module.exports = {
         'fade-in': 'fade-in 0.2s ease-out',
         'slide-in': 'slide-in 0.3s ease-out',
         'shimmer': 'shimmer 2s linear infinite',
+        'float': 'float 3s ease-in-out infinite',
+        'pulse-border': 'pulse-border 2s ease-in-out infinite',
       },
       keyframes: {
         'glow-pulse': {
@@ -48,9 +50,51 @@ module.exports = {
           '0%': { backgroundPosition: '-200% 0' },
           '100%': { backgroundPosition: '200% 0' },
         },
+        'float': {
+          '0%, 100%': { transform: 'translateY(0)' },
+          '50%': { transform: 'translateY(-10px)' },
+        },
+        'pulse-border': {
+          '0%, 100%': { borderColor: '#30363d' },
+          '50%': { borderColor: '#58a6ff' },
+        },
       },
       backdropBlur: {
         xs: '2px',
+      },
+      transformOrigin: {
+        '0': '0%',
+        '50': '50%',
+        '100': '100%',
+      },
+      rotate: {
+        '15': '15deg',
+        '30': '30deg',
+        '45': '45deg',
+        '60': '60deg',
+        '90': '90deg',
+        '180': '180deg',
+      },
+      rotateX: {
+        '0': '0deg',
+        '90': '90deg',
+      },
+      rotateY: {
+        '0': '0deg',
+        '90': '90deg',
+        '180': '180deg',
+      },
+      transformStyle: {
+        'preserve-3d': 'preserve-3d',
+        'flat': 'flat',
+      },
+      backfaceVisibility: {
+        'visible': 'visible',
+        'hidden': 'hidden',
+      },
+      clipPath: {
+        'reveal': 'polygon(0 0, 100% 0, 100% 100%, 0% 100%)',
+        'hidden': 'polygon(0 0, 100% 0, 100% 0, 0 0)',
       },
     },
   },

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 export type SidebarView = 'explorer' | 'search' | 'git' | 'database' | 'extensions' | 'ai' | 'settings';
 export type BottomPanelTab = 'terminal' | 'output' | 'problems';
+export type EditorTheme = 'nexus-dark' | 'nexus-light';
 
 interface LayoutState {
   // Sidebar
@@ -18,6 +19,9 @@ interface LayoutState {
   aiPanelVisible: boolean;
   aiPanelWidth: number;
 
+  // Editor Theme
+  editorTheme: EditorTheme;
+
   // Actions
   toggleSidebar: () => void;
   setSidebarView: (view: SidebarView) => void;
@@ -27,6 +31,8 @@ interface LayoutState {
   setBottomPanelHeight: (height: number) => void;
   toggleAIPanel: () => void;
   setAIPanelWidth: (width: number) => void;
+  setEditorTheme: (theme: EditorTheme) => void;
+  toggleEditorTheme: () => void;
 }
 
 export const useLayoutStore = create<LayoutState>((set) => ({
@@ -38,6 +44,7 @@ export const useLayoutStore = create<LayoutState>((set) => ({
   activeBottomTab: 'terminal',
   aiPanelVisible: false,
   aiPanelWidth: 400,
+  editorTheme: 'nexus-dark',
 
   toggleSidebar: () => set((s) => ({ sidebarVisible: !s.sidebarVisible })),
   setSidebarView: (view) => set({ activeSidebarView: view, sidebarVisible: true }),
@@ -47,4 +54,6 @@ export const useLayoutStore = create<LayoutState>((set) => ({
   setBottomPanelHeight: (height) => set({ bottomPanelHeight: Math.max(100, Math.min(600, height)) }),
   toggleAIPanel: () => set((s) => ({ aiPanelVisible: !s.aiPanelVisible })),
   setAIPanelWidth: (width) => set({ aiPanelWidth: Math.max(300, Math.min(700, width)) }),
+  setEditorTheme: (theme) => set({ editorTheme: theme }),
+  toggleEditorTheme: () => set((s) => ({ editorTheme: s.editorTheme === 'nexus-dark' ? 'nexus-light' : 'nexus-dark' })),
 }));

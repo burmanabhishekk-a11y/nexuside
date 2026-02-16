@@ -1,11 +1,11 @@
 import React from 'react';
-import { GitBranch, Bell, AlertTriangle, Info, CheckCircle2, Zap } from 'lucide-react';
+import { GitBranch, Bell, AlertTriangle, Info, CheckCircle2, Zap, Sun, Moon } from 'lucide-react';
 import { useEditorStore } from '../../store/editorStore';
 import { useLayoutStore } from '../../store/layoutStore';
 
 export function StatusBar() {
   const { tabs, activeTabId } = useEditorStore();
-  const { bottomPanelVisible, toggleBottomPanel } = useLayoutStore();
+  const { bottomPanelVisible, toggleBottomPanel, editorTheme, toggleEditorTheme } = useLayoutStore();
   const activeTab = tabs.find((t) => t.id === activeTabId);
 
   return (
@@ -42,7 +42,7 @@ export function StatusBar() {
         {activeTab && (
           <>
             <span className="hover:text-[#e6edf3] transition-colors cursor-pointer">
-              Ln 1, Col 1
+              Ln {activeTab.cursorPosition?.line || 1}, Col {activeTab.cursorPosition?.column || 1}
             </span>
             <span className="hover:text-[#e6edf3] transition-colors cursor-pointer">
               Spaces: 2
@@ -60,6 +60,15 @@ export function StatusBar() {
         <button className="flex items-center gap-1 hover:text-[#bc8cff] transition-colors px-1">
           <Zap size={11} className="text-[#bc8cff]" />
           <span>Claude Sonnet 4</span>
+        </button>
+
+        {/* Theme Toggle */}
+        <button
+          onClick={toggleEditorTheme}
+          title={editorTheme === 'nexus-dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+          className="flex items-center hover:text-[#e6edf3] transition-colors px-1"
+        >
+          {editorTheme === 'nexus-dark' ? <Sun size={12} /> : <Moon size={12} />}
         </button>
 
         {/* Notifications */}

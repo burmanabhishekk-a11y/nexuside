@@ -6,6 +6,7 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "strict": true,
+    "noImplicitAny": false,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
@@ -17,6 +18,7 @@
     "outDir": "./dist",
     "rootDir": "./src",
     "baseUrl": ".",
+    "types": ["node"],
     "paths": {
       "@shared/*": ["src/shared/*"],
       "@renderer/*": ["src/renderer/*"],
@@ -24,6 +26,6 @@
       "@main/*": ["src/main/*"]
     }
   },
-  "include": ["src/**/*", "src/renderer/env.d.ts"],
-  "exclude": ["node_modules", "dist", "release"]
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", "release", "release2", "release3", "dist-release"]
 }

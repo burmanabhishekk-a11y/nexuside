@@ -1,5 +1,7 @@
-import React, { useRef, useCallback } from 'react';
+import React, { useRef, useCallback, useEffect } from 'react';
 import Editor, { OnMount, OnChange } from '@monaco-editor/react';
+import { useEditorStore } from '../../store/editorStore';
+import { useLayoutStore } from '../../store/layoutStore';
 
 interface MonacoEditorProps {
   filePath: string;
@@ -10,9 +12,20 @@ interface MonacoEditorProps {
 
 export function MonacoEditor({ filePath, language, value, onChange }: MonacoEditorProps) {
   const editorRef = useRef<any>(null);
+  const monacoRef = useRef<any>(null);
+  const { activeTabId, updateCursorPosition } = useEditorStore();
+  const { editorTheme } = useLayoutStore();
+
+  // Update theme when it changes
+  useEffect(() => {
+    if (monacoRef.current) {
+      monacoRef.current.editor.setTheme(editorTheme || 'nexus-dark');
+    }
+  }, [editorTheme]);
 
   const handleMount: OnMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
+    monacoRef.current = monaco;
 
     // Define Nexus Dark theme
     monaco.editor.defineTheme('nexus-dark', {
@@ -61,7 +74,61 @@ export function MonacoEditor({ filePath, language, value, onChange }: MonacoEdit
       },
     });
 
-    monaco.editor.setTheme('nexus-dark');
+    // Define Nexus Light theme
+    monaco.editor.defineTheme('nexus-light', {
+      base: 'vs',
+      inherit: true,
+      rules: [
+        { token: 'comment', foreground: '6a737d', fontStyle: 'italic' },
+        { token: 'keyword', foreground: 'd73a49' },
+        { token: 'string', foreground: '032f62' },
+        { token: 'number', foreground: '005cc5' },
+        { token: 'type', foreground: 'e36209' },
+        { token: 'function', foreground: '6f42c1' },
+        { token: 'variable', foreground: 'e36209' },
+        { token: 'constant', foreground: '005cc5' },
+        { token: 'operator', foreground: 'd73a49' },
+        { token: 'delimiter', foreground: '24292e' },
+        { token: 'tag', foreground: '22863a' },
+        { token: 'attribute.name', foreground: '005cc5' },
+        { token: 'attribute.value', foreground: '032f62' },
+      ],
+      colors: {
+        'editor.background': '#ffffff',
+        'editor.foreground': '#24292e',
+        'editor.lineHighlightBackground': '#f6f8fa',
+        'editor.selectionBackground': '#0366d625',
+        'editor.inactiveSelectionBackground': '#0366d612',
+        'editorLineNumber.foreground': '#959da5',
+        'editorLineNumber.activeForeground': '#24292e',
+        'editorIndentGuide.background': '#e1e4e8',
+        'editorIndentGuide.activeBackground': '#959da5',
+        'editorCursor.foreground': '#0366d6',
+        'editor.findMatchBackground': '#fff5b1',
+        'editor.findMatchHighlightBackground': '#fff5b155',
+        'editorBracketMatch.background': '#0366d622',
+        'editorBracketMatch.border': '#0366d655',
+        'editorOverviewRuler.border': '#0000',
+        'scrollbar.shadow': '#0000',
+        'editorGutter.background': '#ffffff',
+        'editorWidget.background': '#ffffff',
+        'editorWidget.border': '#e1e4e8',
+        'editorSuggestWidget.background': '#ffffff',
+        'editorSuggestWidget.border': '#e1e4e8',
+        'editorSuggestWidget.selectedBackground': '#f6f8fa',
+        'input.background': '#ffffff',
+        'input.border': '#e1e4e8',
+      },
+    });
+
+      monaco.editor.setTheme(editorTheme);
+
+    // Track cursor position
+    editor.onDidChangeCursorPosition((e: any) => {
+      if (activeTabId) {
+        updateCursorPosition(activeTabId, e.position.lineNumber, e.position.column);
+      }
+    });
 
     // Editor settings
     editor.updateOptions({
@@ -89,6 +156,9 @@ export function MonacoEditor({ filePath, language, value, onChange }: MonacoEdit
       stickyScroll: { enabled: true },
     });
 
+    // Set the theme from store
+    monaco.editor.setTheme(editorTheme || 'nexus-dark');
+
     // Focus editor
     editor.focus();
   }, []);
@@ -104,7 +174,7 @@ export function MonacoEditor({ filePath, language, value, onChange }: MonacoEdit
       value={value}
       onChange={handleChange}
       onMount={handleMount}
-      theme="nexus-dark"
+      theme={editorTheme || 'nexus-dark'}
       loading={
         <div className="h-full flex items-center justify-center bg-[#0d1117] text-[#6e7681]">
           <div className="flex items-center gap-2">

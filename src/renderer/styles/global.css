@@ -165,7 +165,7 @@ html, body, #root {
 }
 
 .nx-tree-node {
-  padding-left: calc(var(--depth) * 16px + 4px);
+  padding-left: calc(var(--depth, 0) * 16px + 4px);
 }
 
 .nx-resizable-sidebar {
@@ -178,4 +178,99 @@ html, body, #root {
 
 .nx-resizable-bottom-panel {
   height: var(--bottom-panel-height);
+}
+
+/* ===== 3D Transform Utilities for Hover Cards ===== */
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+/* Clip-path animations for reveal effect */
+.clip-path-reveal {
+  clip-path: inset(0 0 0 0);
+}
+
+.clip-path-hidden {
+  clip-path: inset(100% 0 0 0);
+}
+
+/* 3D Rotate utilities */
+.rotate-x-90 {
+  transform: rotateX(90deg);
+}
+
+.rotate-x-0 {
+  transform: rotateX(0deg);
+}
+
+.rotate-y-0 {
+  transform: rotateY(0deg);
+}
+
+.rotate-y-90 {
+  transform: rotateY(90deg);
+}
+
+/* Grid pattern background */
+.bg-grid-pattern {
+  background-image: 
+    linear-gradient(rgba(48, 54, 61, 0.3) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(48, 54, 61, 0.3) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Gradient border effect */
+.gradient-border {
+  position: relative;
+  background: var(--nx-bg-elevated);
+}
+
+.gradient-border::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, #58a6ff, #bc8cff, #39d2c0);
+  -webkit-mask: 
+    linear-gradient(#fff 0 0) content-box, 
+    linear-gradient(#fff 0 0);
+  mask: 
+    linear-gradient(#fff 0 0) content-box, 
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* ===== Hover Card Specific Utilities ===== */
+.nx-stacked-card {
+  z-index: var(--stack-index);
+  transform: translateY(calc(var(--stack-index) * 4px));
+}
+
+.nx-stacked-card:hover {
+  transform: translateY(calc(var(--stack-index) * -8px)) !important;
+}
+
+.nx-magnetic-card {
+  transition: transform 0.1s ease-out;
+  transform: perspective(1000px) rotateX(var(--rotate-x, 0deg)) rotateY(var(--rotate-y, 0deg));
+}
+
+.nx-glow-overlay {
+  transition: opacity 300ms;
+  opacity: var(--glow-opacity, 0);
 }

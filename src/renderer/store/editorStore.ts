@@ -7,6 +7,7 @@ export interface EditorTab {
   language: string;
   content: string;
   isDirty: boolean;
+  cursorPosition: { line: number; column: number };
 }
 
 interface EditorState {
@@ -18,6 +19,7 @@ interface EditorState {
   closeTab: (tabId: string) => void;
   setActiveTab: (tabId: string) => void;
   updateContent: (tabId: string, content: string) => void;
+  updateCursorPosition: (tabId: string, line: number, column: number) => void;
   markSaved: (tabId: string) => void;
   setWorkspacePath: (path: string | null) => void;
   closeAllTabs: () => void;
@@ -60,6 +62,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       language: getLanguageFromPath(filePath),
       content,
       isDirty: false,
+      cursorPosition: { line: 1, column: 1 },
     };
     set({ tabs: [...tabs, newTab], activeTabId: newTab.id });
   },
@@ -84,6 +87,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   updateContent: (tabId, content) => {
     set((s) => ({
       tabs: s.tabs.map((t) => (t.id === tabId ? { ...t, content, isDirty: true } : t)),
+    }));
+  },
+
+  updateCursorPosition: (tabId, line, column) => {
+    set((s) => ({
+      tabs: s.tabs.map((t) => (t.id === tabId ? { ...t, cursorPosition: { line, column } } : t)),
     }));
   },
 

@@ -32,6 +32,32 @@ contextBridge.exposeInMainWorld('electronAPI', {
   shell: {
     openExternal: (url: string) => ipcRenderer.invoke('shell:openExternal', url),
     showItemInFolder: (filePath: string) => ipcRenderer.invoke('shell:showItemInFolder', filePath),
+    execute: (command: string, cwd: string) => ipcRenderer.invoke('shell:execute', command, cwd),
+    cancel: (commandId: string) => ipcRenderer.invoke('shell:cancel', commandId),
+    onOutput: (callback: (data: any) => void) => {
+      const subscription = (_event: unknown, data: any) => callback(data);
+      ipcRenderer.on('shell:output', subscription);
+      return () => ipcRenderer.removeListener('shell:output', subscription);
+    },
+  },
+
+  // Terminal (PTY-based)
+  terminal: {
+    getShells: () => ipcRenderer.invoke('terminal:getShells'),
+    getDefaultShell: () => ipcRenderer.invoke('terminal:getDefaultShell'),
+    create: (terminalId: string, options?: any) => ipcRenderer.invoke('terminal:create', terminalId, options),
+    write: (terminalId: string, data: string) => ipcRenderer.invoke('terminal:write', terminalId, data),
+    resize: (terminalId: string, cols: number, rows: number) => ipcRenderer.invoke('terminal:resize', terminalId, cols, rows),
+    close: (terminalId: string) => ipcRenderer.invoke('terminal:close', terminalId),
+    info: (terminalId: string) => ipcRenderer.invoke('terminal:info', terminalId),
+    getHistory: (cwd?: string, limit?: number) => ipcRenderer.invoke('terminal:getHistory', cwd, limit),
+    searchHistory: (query: string, limit?: number) => ipcRenderer.invoke('terminal:searchHistory', query, limit),
+    addToHistory: (entry: any) => ipcRenderer.invoke('terminal:addToHistory', entry),
+    onData: (callback: (data: any) => void) => {
+      const subscription = (_event: unknown, data: any) => callback(data);
+      ipcRenderer.on('terminal:data', subscription);
+      return () => ipcRenderer.removeListener('terminal:data', subscription);
+    },
   },
 
   // Clipboard
@@ -60,12 +86,46 @@ contextBridge.exposeInMainWorld('electronAPI', {
       query: (id: string, sql: string) => ipcRenderer.invoke('db:postgres:query', id, sql),
       tables: (id: string) => ipcRenderer.invoke('db:postgres:tables', id),
       disconnect: (id: string) => ipcRenderer.invoke('db:postgres:disconnect', id),
+      execute: (id: string, sql: string) => ipcRenderer.invoke('db:postgres:execute', id, sql),
     },
     mysql: {
       connect: (id: string, config: any) => ipcRenderer.invoke('db:mysql:connect', id, config),
       query: (id: string, sql: string) => ipcRenderer.invoke('db:mysql:query', id, sql),
       tables: (id: string) => ipcRenderer.invoke('db:mysql:tables', id),
       disconnect: (id: string) => ipcRenderer.invoke('db:mysql:disconnect', id),
-    }
+    },
+    getPoolStats: () => ipcRenderer.invoke('db:pool:stats'),
+  },
+
+  // AI Engine
+  ai: {
+    getProviders: () => ipcRenderer.invoke('ai:getProviders'),
+    getModels: (provider?: string) => ipcRenderer.invoke('ai:getModels', provider),
+    isProviderAvailable: (provider: string) => ipcRenderer.invoke('ai:isProviderAvailable', provider),
+    initializeProvider: (provider: string, apiKey?: string, options?: any) => ipcRenderer.invoke('ai:initializeProvider', provider, apiKey, options),
+    getDefaultProvider: () => ipcRenderer.invoke('ai:getDefaultProvider'),
+    setDefaultProvider: (provider: string) => ipcRenderer.invoke('ai:setDefaultProvider', provider),
+    createSession: (options: any) => ipcRenderer.invoke('ai:createSession', options),
+    getSession: (sessionId: string) => ipcRenderer.invoke('ai:getSession', sessionId),
+    deleteSession: (sessionId: string) => ipcRenderer.invoke('ai:deleteSession', sessionId),
+    chat: (sessionId: string, message: string, options?: any) => ipcRenderer.invoke('ai:chat', sessionId, message, options),
+    streamChat: (sessionId: string, message: string, options?: any) => ipcRenderer.invoke('ai:streamChat', sessionId, message, options),
+    getHistory: (sessionId: string) => ipcRenderer.invoke('ai:getHistory', sessionId),
+    clearHistory: (sessionId: string, keepSystemPrompt?: boolean) => ipcRenderer.invoke('ai:clearHistory', sessionId, keepSystemPrompt),
+
+    // Circuit Breaker Controls
+    getStatus: () => ipcRenderer.invoke('ai:getStatus'),
+    getCircuitBreakerStats: (provider: string) => ipcRenderer.invoke('ai:getCircuitBreakerStats', provider),
+    resetCircuitBreaker: (provider: string) => ipcRenderer.invoke('ai:resetCircuitBreaker', provider),
+    forceOpenCircuitBreaker: (provider: string) => ipcRenderer.invoke('ai:forceOpenCircuitBreaker', provider),
+    forceCloseCircuitBreaker: (provider: string) => ipcRenderer.invoke('ai:forceCloseCircuitBreaker', provider),
+    setFallbackChain: (primary: string, fallbacks: string[]) => ipcRenderer.invoke('ai:setFallbackChain', primary, fallbacks),
+
+    // Stream events
+    onStreamChunk: (callback: (data: any) => void) => {
+      const subscription = (_event: unknown, data: any) => callback(data);
+      ipcRenderer.on('ai:streamChunk', subscription);
+      return () => ipcRenderer.removeListener('ai:streamChunk', subscription);
+    },
   }
 });

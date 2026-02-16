@@ -2,6 +2,8 @@
 
 import { ProviderType } from './ai.types';
 
+export type { ProviderType } from './ai.types';
+
 export interface AgentConfig {
   id: string;
   name: string;
@@ -10,6 +12,7 @@ export interface AgentConfig {
   systemPrompt: string;
   model: { id: string; provider: ProviderType };
   tools: string[];
+  capabilities?: AgentCapability[];
   temperature?: number;
   maxTokens?: number;
 }
@@ -31,10 +34,36 @@ export type AgentRole =
   | 'terminal'
   | 'research';
 
+export type AgentCapability =
+  | 'analysis'
+  | 'planning'
+  | 'architecture'
+  | 'coding'
+  | 'implementation'
+  | 'refactoring'
+  | 'review'
+  | 'testing'
+  | 'debugging'
+  | 'documentation'
+  | 'security'
+  | 'shell'
+  | 'commands'
+  | 'automation'
+  | 'api'
+  | 'rest'
+  | 'graphql'
+  | 'optimization'
+  | 'cleanup'
+  | 'coverage'
+  | 'validation'
+  | 'audit'
+  | 'writing';
+
 export type AgentStatus = 'idle' | 'working' | 'error' | 'paused';
 
 export interface Agent extends AgentConfig {
   status: AgentStatus;
+  capabilities: AgentCapability[];
   createdAt: Date;
   taskHistory: CompletedTask[];
   memory: AgentMemory[];
@@ -46,6 +75,17 @@ export interface AgentTask {
   context?: Record<string, unknown>;
   files?: Array<{ path: string; content: string }>;
   priority: 'low' | 'normal' | 'high' | 'critical';
+  
+  // Extended fields for task queue
+  agentId?: string;
+  agentName?: string;
+  input?: string;
+  status?: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+  createdAt?: Date;
+  startedAt?: Date;
+  completedAt?: Date;
+  result?: string;
+  error?: string;
 }
 
 export interface CompletedTask extends AgentTask {

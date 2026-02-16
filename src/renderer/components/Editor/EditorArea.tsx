@@ -1,11 +1,36 @@
-import React from 'react';
+import React, { useRef, useEffect } from 'react';
 import { useEditorStore } from '../../store/editorStore';
-import { X, Circle } from 'lucide-react';
+import { X, Circle, ChevronLeft, ChevronRight, XCircle } from 'lucide-react';
 import { MonacoEditor } from './MonacoEditor';
 
 export function EditorArea() {
-  const { tabs, activeTabId, closeTab, setActiveTab } = useEditorStore();
+  const { tabs, activeTabId, closeTab, setActiveTab, closeAllTabs, saveFile } = useEditorStore();
   const activeTab = tabs.find((t) => t.id === activeTabId);
+  const tabsRef = useRef<HTMLDivElement>(null);
+
+  // Handle keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        e.preventDefault();
+        if (activeTabId) {
+          saveFile(activeTabId);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeTabId, saveFile]);
+
+  const scrollTabs = (direction: 'left' | 'right') => {
+    if (tabsRef.current) {
+      const scrollAmount = 200;
+      tabsRef.current.scrollBy({
+        left: direction === 'left' ? -scrollAmount : scrollAmount,
+        behavior: 'smooth'
+      });
+    }
+  };
 
   if (tabs.length === 0) {
     return <WelcomeTab />;
@@ -14,34 +39,74 @@ export function EditorArea() {
   return (
     <div className="h-full flex flex-col overflow-hidden bg-[#0d1117]">
       {/* Editor Tabs */}
-      <div className="flex items-center bg-[#010409] border-b border-[#21262d] overflow-x-auto min-h-[35px]">
-        {tabs.map((tab) => (
-          <div
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`
-              group flex items-center gap-1.5 px-3 py-1.5 min-w-0 cursor-pointer
-              border-r border-[#21262d] text-xs transition-colors select-none
-              ${activeTabId === tab.id
-                ? 'bg-[#0d1117] text-[#e6edf3] border-t-2 border-t-[#58a6ff]'
-                : 'bg-[#010409] text-[#8b949e] hover:bg-[#161b22] border-t-2 border-t-transparent'
-              }
-            `}
+      <div className="flex items-center bg-[#010409] border-b border-[#21262d] min-h-[35px]">
+        {/* Scroll left button */}
+        {tabs.length > 5 && (
+          <button
+            onClick={() => scrollTabs('left')}
+            title="Scroll tabs left"
+            className="flex items-center justify-center w-6 h-[35px] text-[#8b949e] hover:text-[#e6edf3] hover:bg-[#161b22] transition-colors"
           >
-            <FileIcon fileName={tab.fileName} />
-            <span className="truncate max-w-[120px]">{tab.fileName}</span>
-            {tab.isDirty && (
-              <Circle size={8} className="text-[#e6edf3] fill-current flex-shrink-0" />
-            )}
-            <button
-              onClick={(e) => { e.stopPropagation(); closeTab(tab.id); }}
-              title="Close tab"
-              className="opacity-0 group-hover:opacity-100 hover:text-[#f85149] transition-all flex-shrink-0 ml-1"
+            <ChevronLeft size={14} />
+          </button>
+        )}
+        
+        {/* Tabs container */}
+        <div
+          ref={tabsRef}
+          className="flex items-center overflow-x-auto scrollbar-hide flex-1"
+          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+        >
+          {tabs.map((tab) => (
+            <div
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`
+                group flex items-center gap-1.5 px-3 py-1.5 min-w-0 cursor-pointer
+                border-r border-[#21262d] text-xs transition-colors select-none
+                ${activeTabId === tab.id
+                  ? 'bg-[#0d1117] text-[#e6edf3] border-t-2 border-t-[#58a6ff]'
+                  : 'bg-[#010409] text-[#8b949e] hover:bg-[#161b22] border-t-2 border-t-transparent'
+                }
+              `}
             >
-              <X size={14} />
-            </button>
-          </div>
-        ))}
+              <FileIcon fileName={tab.fileName} />
+              <span className="truncate max-w-[120px]">{tab.fileName}</span>
+              {tab.isDirty && (
+                <Circle size={8} className="text-[#e6edf3] fill-current flex-shrink-0" />
+              )}
+              <button
+                onClick={(e) => { e.stopPropagation(); closeTab(tab.id); }}
+                title="Close tab"
+                className="opacity-0 group-hover:opacity-100 hover:text-[#f85149] transition-all flex-shrink-0 ml-1"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* Scroll right button */}
+        {tabs.length > 5 && (
+          <button
+            onClick={() => scrollTabs('right')}
+            title="Scroll tabs right"
+            className="flex items-center justify-center w-6 h-[35px] text-[#8b949e] hover:text-[#e6edf3] hover:bg-[#161b22] transition-colors"
+          >
+            <ChevronRight size={14} />
+          </button>
+        )}
+
+        {/* Close all tabs */}
+        {tabs.length > 0 && (
+          <button
+            onClick={closeAllTabs}
+            title="Close All Tabs"
+            className="flex items-center justify-center w-6 h-[35px] text-[#8b949e] hover:text-[#f85149] hover:bg-[#161b22] transition-colors mx-1"
+          >
+            <XCircle size={16} />
+          </button>
+        )}
       </div>
 
       {/* Breadcrumb */}

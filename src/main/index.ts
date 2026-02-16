@@ -3,6 +3,11 @@ import path from 'path';
 import fs from 'fs';
 import git from 'isomorphic-git';
 
+// Backend imports - bundled with electron-vite
+import { ptyManager, commandHistory } from '../backend/terminal';
+import { dbPoolManager } from '../backend/database';
+import { aiEngine, AIEngine } from '../backend/ai';
+
 class NexusIDE {
   private mainWindow: BrowserWindow | null = null;
 
