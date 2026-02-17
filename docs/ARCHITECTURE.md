@@ -10,7 +10,9 @@ Nexus IDE is an AI-powered desktop IDE built on Electron with a multi-process ar
 4. **Shared** (`src/shared/`) - Common types and constants
 
 ---
+
 ## Directory Structure
+
 ```text
 nexus-ide/src/
 ├── main/                    # Electron Main Process
@@ -111,7 +113,7 @@ class NexusIDE {
 ### IPC Handler Categories
 
 | Category | Handlers |
-|----------|----------|
+| :--- | :--- |
 | **File System** | `fs:readDir`, `fs:readFile`, `fs:writeFile`, `fs:createFile`, `fs:createDir`, `fs:delete`, `fs:rename`, `fs:stat`, `fs:copyFile`, `fs:exists` |
 | **Dialog** | `dialog:openFolder`, `dialog:openFile` |
 | **Shell** | `shell:openExternal`, `shell:showItemInFolder` |
@@ -141,7 +143,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
 **Architecture Overview:**
 
-```
+```text
 ┌─────────────────────────────────────────────────────────────┐
 │                      AIEngine                               │
 │  ┌─────────────────────────────────────────────────────┐   │
@@ -159,13 +161,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
 **Key Components:**
 
 | Component | File | Purpose |
-|-----------|------|---------|
+| :--- | :--- | :--- |
 | AIEngine | `engine.ts` | Main orchestrator for AI providers and sessions |
 | CircuitBreaker | `providers/circuit-breaker.ts` | Fault tolerance with automatic failover |
 | AgentManager | `agents/agent-manager.ts` | Manages AI agents lifecycle |
 | Embeddings | `embeddings/` | Code indexing and semantic search |
 
 **Supported Providers:**
+
 - OpenAI (GPT-4, GPT-3.5)
 - Anthropic (Claude)
 - Google (Gemini)
@@ -174,6 +177,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 - n8n integration
 
 **Circuit Breaker Features:**
+
 - Failure threshold tracking
 - Automatic failover to fallback providers
 - Half-open state for recovery
@@ -183,7 +187,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
 **Architecture:**
 
-```
+```text
 ┌─────────────────┐     ┌─────────────────┐
 │   PTY Manager  │────▶│   node-pty      │
 │                 │     │  (spawns shell) │
@@ -196,6 +200,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 ```
 
 **Features:**
+
 - Multi-shell support (PowerShell, cmd.exe, zsh, bash, fish)
 - PTY-based terminal emulation via `node-pty`
 - Command history with search
@@ -204,7 +209,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 **Supported Shells by Platform:**
 
 | Platform | Shells |
-|----------|--------|
+| :--- | :--- |
 | Windows | PowerShell, Command Prompt, Windows Terminal |
 | macOS | zsh, bash, fish |
 | Linux | bash, zsh, fish |
@@ -213,7 +218,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
 **Connection Pool Manager:**
 
-```
+```text
 ┌──────────────────────────────────────────┐
 │           PoolManager                    │
 │  ┌────────────────────────────────────┐ │
@@ -226,11 +231,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
 ```
 
 **Supported Databases:**
+
 - **SQLite** - Local file-based (using `better-sqlite3`)
 - **PostgreSQL** - Using `pg` client
 - **MySQL** - Using `mysql2/promise`
 
 **Pool Features:**
+
 - Configurable min/max connections
 - Idle connection timeout
 - Health check intervals
@@ -241,12 +248,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
 **Storage Backends:**
 
 | Type | Description |
-|------|-------------|
+| :--- | :--- |
 | Memory | In-memory session storage (default) |
 | File | File-based persistence |
 | Redis | Redis-backed distributed sessions |
 
 **Features:**
+
 - TTL (Time-to-Live) support
 - Auto-save capability
 - Session expiration handling
@@ -255,7 +263,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
 **Architecture:**
 
-```
+```text
 ┌─────────────────────┐
 │  ExtensionManager  │
 │  - initialize()    │
@@ -271,6 +279,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 ```
 
 **VSCode Shim Features:**
+
 - `vscode.commands` - Command registration/execution
 - `vscode.window` - Output channels, dialogs
 - `vscode.workspace` - File system access
@@ -283,7 +292,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
 ### 1. AI Chat Flow
 
-```
+```text
 Renderer (React)
     │
     │ electronAPI.ai.chat()
@@ -309,7 +318,7 @@ Response back to renderer (stream or sync)
 
 ### 2. Terminal Flow
 
-```
+```text
 Renderer Terminal Component
     │
     │ electronAPI.terminal.create()
@@ -331,7 +340,7 @@ Renderer Terminal
 
 ### 3. Database Query Flow
 
-```
+```text
 Renderer Database Panel
     │
     │ electronAPI.db.sqlite.query()
@@ -402,7 +411,7 @@ pty.onData((data) => {
 ### Backend State (Main Process)
 
 | Service | State Storage |
-|---------|---------------|
+| :--- | :--- |
 | AIEngine | `Map<sessionId, ChatSession>` |
 | PTYManager | `Map<terminalId, PTYProcess>` |
 | SessionStore | `Map<sessionId, SessionData>` |
@@ -411,6 +420,7 @@ pty.onData((data) => {
 ### Frontend State (Renderer)
 
 Using Zustand stores:
+
 - `editorStore` - Editor state, open files
 - `layoutStore` - UI layout state
 - `terminalStore` - Terminal instances
@@ -433,7 +443,7 @@ The following issues were previously identified and have been resolved:
 ## Technology Stack
 
 | Layer | Technology |
-|-------|------------|
+| :--- | :--- |
 | Framework | Electron + electron-vite |
 | UI | React + TypeScript |
 | Styling | Tailwind CSS |
