@@ -2,6 +2,7 @@
 // Exports all embedding-related modules
 
 export { embeddingEngine, EmbeddingEngine } from './embedding-engine';
+export { vectorStore, VectorStore } from './vector-store';
 export { codeIndexer, CodeIndexer } from './code-indexer';
 export { semanticSearch, SemanticSearch } from './semantic-search';
 export { ragPipeline, RAGPipeline } from './rag-pipeline';

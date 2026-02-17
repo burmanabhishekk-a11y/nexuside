@@ -135,7 +135,7 @@ export abstract class OpenAICompatibleProvider extends BaseAIProvider {
       throw new Error(`AI API error: ${response.status} - ${error}`);
     }
 
-    const data = await response.json();
+    const data = await response.json() as any;
     const choice = data.choices[0];
     
     return this.createResponse(

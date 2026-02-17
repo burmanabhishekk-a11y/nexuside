@@ -9,6 +9,11 @@ files:
   - out/**/*
   - dist/**/*
   - node_modules/**/*
+  - "!**/*.log"
+  - "!**/tests/manual"
+  - "!README.md"
+  - "!AGENTS.md"
+  - "!CLAUDE.md"
 
 win:
   target:

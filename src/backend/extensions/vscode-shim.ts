@@ -16,6 +16,17 @@ export interface Memento {
   update(key: string, value: any): Thenable<void>;
 }
 
+export interface ExtensionContext {
+  subscriptions: Disposable[];
+  workspaceState: Memento;
+  globalState: Memento;
+  extensionPath: string;
+  storagePath?: string;
+  globalStoragePath: string;
+  logPath: string;
+  asAbsolutePath(relativePath: string): string;
+}
+
 export interface PropertyDescriptor {
     configurable?: boolean;
     enumerable?: boolean;

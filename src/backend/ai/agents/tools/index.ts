@@ -1,9 +1,5 @@
 
-// ===== Agent Tools Index & Registry =====
-
-import { tool as fileToolInstance } from './file-tool';
-import { terminalTool as terminalToolInstance } from './file-tool'; // Re-using file-tool.ts exports as they were in same file
-import { searchTool as searchToolInstance } from './file-tool';
+import { tool as fileToolInstance, terminalTool as terminalToolInstance, gitTool as gitToolInstance, searchTool as searchToolInstance, linterTool as linterToolInstance, testRunnerTool as testRunnerToolInstance } from './file-tool';
 
 export interface Tool {
   name: string;
@@ -39,7 +35,7 @@ export class ToolRegistry {
   }
 }
 
-// Wrappers for existing tools to make them compatible with Agent Tool Interface
+// ===== File Tools =====
 
 export const readFileTool: Tool = {
     name: 'read_file',
@@ -81,6 +77,8 @@ export const listDirTool: Tool = {
     execute: async ({ path }) => fileToolInstance.listDirectory(path)
 };
 
+// ===== Terminal Tools =====
+
 export const executeCommandTool: Tool = {
     name: 'execute_command',
     description: 'Execute a shell command',
@@ -94,6 +92,8 @@ export const executeCommandTool: Tool = {
     },
     execute: async ({ command, cwd }) => terminalToolInstance.execute(command, cwd)
 };
+
+// ===== Search Tools =====
 
 export const searchFilesTool: Tool = {
     name: 'search_files',
@@ -109,9 +109,67 @@ export const searchFilesTool: Tool = {
     execute: async ({ path, pattern }) => searchToolInstance.find(path, pattern)
 };
 
+// ===== Git Tools =====
+
+export const gitStatusTool: Tool = {
+    name: 'git_status',
+    description: 'Get git status of a repository',
+    schema: {
+        type: 'object',
+        properties: {
+            path: { type: 'string', description: 'Path to git repository' }
+        },
+        required: ['path']
+    },
+    execute: async ({ path }) => gitToolInstance.status(path)
+};
+
+// ===== Linter Tools =====
+
+export const runLinterTool: Tool = {
+    name: 'run_linter',
+    description: 'Run linter on a directory',
+    schema: {
+        type: 'object',
+        properties: {
+            path: { type: 'string', description: 'Directory path' },
+            tool: { type: 'string', description: 'Linter tool name (eslint, prettier)' }
+        },
+        required: ['path', 'tool']
+    },
+    execute: async ({ path: dirPath, tool }) => {
+        if (tool === 'eslint') return linterToolInstance.runESLint(dirPath);
+        if (tool === 'prettier') return linterToolInstance.runPrettier(dirPath);
+        return linterToolInstance.runLinter(tool, dirPath);
+    }
+};
+
+// ===== Test Tools =====
+
+export const runTestsTool: Tool = {
+    name: 'run_tests',
+    description: 'Run tests in a directory',
+    schema: {
+        type: 'object',
+        properties: {
+            path: { type: 'string', description: 'Directory path' },
+            tool: { type: 'string', description: 'Test tool (vitest, jest)' }
+        },
+        required: ['path', 'tool']
+    },
+    execute: async ({ path: dirPath, tool }) => {
+        if (tool === 'vitest') return testRunnerToolInstance.runVitest(dirPath);
+        if (tool === 'jest') return testRunnerToolInstance.runJest(dirPath);
+        return testRunnerToolInstance.runTests(tool, dirPath);
+    }
+};
+
 export const toolRegistry = new ToolRegistry();
 toolRegistry.register(readFileTool);
 toolRegistry.register(writeFileTool);
 toolRegistry.register(listDirTool);
 toolRegistry.register(executeCommandTool);
 toolRegistry.register(searchFilesTool);
+toolRegistry.register(gitStatusTool);
+toolRegistry.register(runLinterTool);
+toolRegistry.register(runTestsTool);

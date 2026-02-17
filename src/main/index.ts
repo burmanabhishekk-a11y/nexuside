@@ -7,6 +7,8 @@ import git from 'isomorphic-git';
 import { ptyManager, commandHistory } from '../backend/terminal';
 import { dbPoolManager } from '../backend/database';
 import { aiEngine, AIEngine } from '../backend/ai';
+import { initializeVectorStore } from '../backend/ai/embeddings/vector-store';
+import { codeIndexer } from '../backend/ai/embeddings/code-indexer';
 import { workflowService } from '../backend/n8n/workflow-service';
 import { extensionManager } from '../backend/extensions/extension-manager';
 
@@ -22,6 +24,17 @@ class NexusIDE {
 
     // Initialize extensions
     await extensionManager.initialize();
+
+    // Initialize Vector Store for AI indexing
+    const embeddingsPath = path.join(app.getPath('userData'), 'embeddings.db');
+    const vStore = initializeVectorStore(embeddingsPath);
+    codeIndexer.setVectorStore(vStore);
+
+    // Initialize command history
+    await commandHistory.initialize();
+
+    // Restore terminal sessions
+    await ptyManager.restoreSessions();
 
     // Create main window
     this.createMainWindow();

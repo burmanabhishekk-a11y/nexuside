@@ -5,6 +5,8 @@ import { EventEmitter } from 'events';
 import * as path from 'path';
 import * as fs from 'fs';
 
+export type Thenable<T> = PromiseLike<T>;
+
 // VSCode API Types
 export interface ExtensionContext {
   subscriptions: { dispose: () => void }[];
@@ -248,14 +250,14 @@ export class ExtensionHostImpl extends EventEmitter implements ExtensionHost {
 
 // VSCode-like Workspace API
 export class Workspace {
-  private rootPath: string | null = null;
+  private _rootPath: string | null = null;
 
   setRootPath(path: string | null): void {
-    this.rootPath = path;
+    this._rootPath = path;
   }
 
   get rootPath(): string | null {
-    return this.rootPath;
+    return this._rootPath;
   }
 
   get name(): string {

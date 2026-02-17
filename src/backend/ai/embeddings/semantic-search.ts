@@ -60,7 +60,7 @@ class SemanticSearch {
     }));
 
     // Find similar chunks
-    const results = embeddingEngine.findSimilar(query, candidates, topK);
+    const results = await embeddingEngine.findSimilar(query, candidates, topK);
 
     // Filter by minimum score
     const filteredResults = results.filter(r => r.score >= minScore);

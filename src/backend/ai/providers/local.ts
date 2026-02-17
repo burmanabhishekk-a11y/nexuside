@@ -91,7 +91,7 @@ export class LocalProvider extends BaseAIProvider {
       const url = `${this.serverURL}/api/tags`;
       const response = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(5000) });
       if (response.ok) {
-        const data = await response.json();
+        const data = await response.json() as any;
         const installed = data.models?.map((m: { name: string }) => {
           const matched = this.defaultModels.find(dm => dm.id === m.name || dm.name.toLowerCase().includes(m.name.split(':')[0]));
           return { 
@@ -154,7 +154,7 @@ export class LocalProvider extends BaseAIProvider {
       }),
     });
     if (!response.ok) throw new Error(`Local AI error: ${response.status}`);
-    const data = await response.json();
+    const data = await response.json() as any;
     const choice = data.choices[0];
     return this.createResponse(data.id || this.generateId(), data.model || options.model, choice.message.content, choice.finish_reason, data.usage);
   }

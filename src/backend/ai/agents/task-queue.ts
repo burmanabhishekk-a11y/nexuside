@@ -249,8 +249,8 @@ class TaskQueue extends EventEmitter {
   }
 }
 
-// Export singleton
+// Export
+export { TaskQueue };
 export const taskQueue = new TaskQueue();
-export { taskQueue as TaskQueue };
 export type { QueueStats };
 export default taskQueue;

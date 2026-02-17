@@ -75,7 +75,7 @@ export class LocalProvider implements AIProvider {
       });
       
       if (response.ok) {
-        const data = await response.json();
+        const data = await response.json() as any;
         if (data.models) {
           this.models = data.models.map((m: any) => ({
             id: m.name,
@@ -111,7 +111,7 @@ export class LocalProvider implements AIProvider {
       throw new Error(`Local provider error: ${response.statusText}`);
     }
 
-    const data = await response.json();
+    const data = await response.json() as any;
     
     return {
       id: data.id || `local-${Date.now()}`,
@@ -162,14 +162,16 @@ export class LocalProvider implements AIProvider {
         if (!line.trim()) continue;
         
         try {
-          const chunk = JSON.parse(line);
+          const chunk = JSON.parse(line) as any;
+          const delta = chunk.response;
           
-          yield {
-            id: chunk.model || `local-${Date.now()}`,
-            delta: chunk.response || '',
-            finishReason: chunk.done ? 'stop' : undefined,
-          };
-
+          if (delta) {
+            yield {
+              id: chunk.model || `local-${Date.now()}`,
+              delta,
+              finishReason: chunk.done ? 'stop' : undefined,
+            };
+          }
           if (chunk.done) return;
         } catch (e) {
           // Skip invalid JSON

@@ -73,7 +73,7 @@ export class N8nProvider extends BaseAIProvider {
 
       // Expecting a JSON response from n8n workflow
       // The workflow should return a JSON object with at least a 'content' field
-      const data = await response.json();
+      const data = await response.json() as any;
       
       return this.createResponse(
         data.id || this.generateId(),

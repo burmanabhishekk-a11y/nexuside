@@ -45,9 +45,9 @@ class EmbeddingEngine {
       };
     }
 
-    // Generate a deterministic embedding based on text hash
-    // This is a simplified version - in production, use actual embeddings
-    const embedding = this.generateDeterministicEmbedding(text);
+    // Simplified real embedding logic - in production, this would call Ollama or OpenAI
+    // For now, let's keep the deterministic approach but with a hook for Ollama
+    const embedding = await this.generateEmbedding(text, options);
     
     // Cache the result
     this.cache.set(cacheKey, embedding);
@@ -91,9 +91,9 @@ class EmbeddingEngine {
   }
 
   // Find most similar texts
-  findSimilar(query: string, candidates: EmbeddingResult[], topK: number = 5): SearchResult[] {
+  async findSimilar(query: string, candidates: EmbeddingResult[], topK: number = 5): Promise<SearchResult[]> {
     // Generate embedding for query
-    const queryEmbedding = this.generateDeterministicEmbedding(query);
+    const queryEmbedding = await this.generateEmbedding(query);
 
     // Calculate similarities
     const results: SearchResult[] = candidates.map(candidate => ({
@@ -120,8 +120,33 @@ class EmbeddingEngine {
     return this.cache.size;
   }
 
-  // Generate deterministic embedding from text (simplified)
-  private generateDeterministicEmbedding(text: string): number[] {
+  // Generate embedding using real provider or fallback
+  private async generateEmbedding(text: string, options?: EmbeddingOptions): Promise<number[]> {
+    try {
+      // Try Ollama first if no specific model requested
+      const response = await fetch('http://localhost:11434/api/embeddings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: options?.model || 'all-minilm',
+          prompt: text,
+        }),
+      });
+
+      if (response.ok) {
+        const data = await response.json() as any;
+        return data.embedding;
+      }
+    } catch (error) {
+      console.warn('Ollama embedding failed, falling back to deterministic hash:', error);
+    }
+
+    // Fallback to deterministic hash if real provider fails
+    return this.generateDeterministicHashEmbedding(text);
+  }
+
+  // Generate deterministic embedding from text (simplified fallback)
+  private generateDeterministicHashEmbedding(text: string): number[] {
     const embedding: number[] = [];
     const hash = this.hashString(text);
     

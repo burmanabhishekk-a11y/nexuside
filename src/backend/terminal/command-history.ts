@@ -1,8 +1,6 @@
-// ===== Command History Manager =====
-// Stores and manages terminal command history
-
-import fs from 'fs';
+import Database from 'better-sqlite3';
 import path from 'path';
+import fs from 'fs';
 import os from 'os';
 
 export interface CommandHistoryEntry {
@@ -14,14 +12,14 @@ export interface CommandHistoryEntry {
 }
 
 class CommandHistoryManager {
-  private history: CommandHistoryEntry[] = [];
-  private maxHistorySize: number = 1000;
+  private db: Database.Database | null = null;
   private historyFilePath: string;
   private isLoaded: boolean = false;
+  private maxHistorySize: number = 5000;
 
   constructor() {
-    const userDataPath = os.homedir();
-    this.historyFilePath = path.join(userDataPath, '.nexus-ide', 'command-history.json');
+    const userDataPath = path.join(os.homedir(), '.nexus-ide');
+    this.historyFilePath = path.join(userDataPath, 'terminal-history.db');
   }
 
   // Initialize and load history from disk
@@ -29,132 +27,162 @@ class CommandHistoryManager {
     if (this.isLoaded) return;
 
     try {
-      // Ensure directory exists
       const dir = path.dirname(this.historyFilePath);
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
 
-      // Load existing history
-      if (fs.existsSync(this.historyFilePath)) {
-        const data = fs.readFileSync(this.historyFilePath, 'utf-8');
-        const parsed = JSON.parse(data);
-        this.history = parsed.slice(-this.maxHistorySize);
-      }
+      this.db = new Database(this.historyFilePath);
+      
+      // Initialize tables with FTS5 for fast searching
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS history (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          command TEXT,
+          cwd TEXT,
+          timestamp INTEGER,
+          duration INTEGER,
+          exit_code INTEGER
+        );
+
+        CREATE VIRTUAL TABLE IF NOT EXISTS history_fts USING fts5(
+          command,
+          content='history',
+          content_rowid='id'
+        );
+
+        -- Triggers to kept FTS in sync
+        CREATE TRIGGER IF NOT EXISTS history_ai AFTER INSERT ON history BEGIN
+          INSERT INTO history_fts(rowid, command) VALUES (new.id, new.command);
+        END;
+        CREATE TRIGGER IF NOT EXISTS history_ad AFTER DELETE ON history BEGIN
+          INSERT INTO history_fts(history_fts, rowid, command) VALUES('delete', old.id, old.command);
+        END;
+        CREATE TRIGGER IF NOT EXISTS history_au AFTER UPDATE ON history BEGIN
+          INSERT INTO history_fts(history_fts, rowid, command) VALUES('delete', old.id, old.command);
+          INSERT INTO history_fts(rowid, command) VALUES (new.id, new.command);
+        END;
+      `);
+
       this.isLoaded = true;
     } catch (error) {
-      console.error('Failed to load command history:', error);
-      this.history = [];
+      console.error('Failed to initialize command history DB:', error);
       this.isLoaded = true;
     }
   }
 
   // Add a command to history
   addEntry(entry: CommandHistoryEntry): void {
-    // Don't add empty commands
-    if (!entry.command.trim()) return;
+    if (!this.db || !entry.command.trim()) return;
 
-    // Don't add duplicate consecutive commands
-    if (this.history.length > 0 && 
-        this.history[this.history.length - 1].command === entry.command) {
-      return;
+    try {
+      // Check last entry to avoid duplicates
+      const last = this.db.prepare('SELECT command FROM history ORDER BY id DESC LIMIT 1').get() as { command: string } | undefined;
+      if (last && last.command === entry.command) return;
+
+      const insert = this.db.prepare(`
+        INSERT INTO history (command, cwd, timestamp, duration, exit_code)
+        VALUES (?, ?, ?, ?, ?)
+      `);
+      insert.run(entry.command, entry.cwd, entry.timestamp, entry.duration || 0, entry.exitCode || 0);
+
+      // Cleanup old history
+      this.db.prepare('DELETE FROM history WHERE id IN (SELECT id FROM history ORDER BY id DESC LIMIT -1 OFFSET ?)').run(this.maxHistorySize);
+    } catch (error) {
+      console.error('Failed to add history entry:', error);
     }
-
-    this.history.push(entry);
-
-    // Trim history if it exceeds max size
-    if (this.history.length > this.maxHistorySize) {
-      this.history = this.history.slice(-this.maxHistorySize);
-    }
-
-    // Save to disk
-    this.saveToDisk();
   }
 
   // Get command history
   getHistory(cwd?: string, limit: number = 50): CommandHistoryEntry[] {
-    let filtered = this.history;
+    if (!this.db) return [];
 
-    // Filter by cwd if provided
-    if (cwd) {
-      filtered = filtered.filter(entry => entry.cwd === cwd);
+    try {
+      let query = 'SELECT * FROM history';
+      const params: any[] = [];
+
+      if (cwd) {
+        query += ' WHERE cwd = ?';
+        params.push(cwd);
+      }
+
+      query += ' ORDER BY timestamp DESC LIMIT ?';
+      params.push(limit);
+
+      const rows = this.db.prepare(query).all(...params);
+      return rows.map(this.rowToEntry);
+    } catch (error) {
+      console.error('Failed to get history:', error);
+      return [];
     }
-
-    // Return most recent commands
-    return filtered.slice(-limit);
   }
 
-  // Search history by command
+  // Search history by command using FTS5
   search(query: string, limit: number = 20): CommandHistoryEntry[] {
-    const lowerQuery = query.toLowerCase();
-    return this.history
-      .filter(entry => entry.command.toLowerCase().includes(lowerQuery))
-      .slice(-limit);
+    if (!this.db || !query.trim()) return [];
+
+    try {
+      const rows = this.db.prepare(`
+        SELECT h.* FROM history h
+        JOIN history_fts f ON h.id = f.rowid
+        WHERE history_fts MATCH ?
+        ORDER BY rank, timestamp DESC LIMIT ?
+      `).all(query + '*', limit);
+      
+      return rows.map(this.rowToEntry);
+    } catch (error) {
+      // Fallback to simple LIKE if FTS fails
+      const fallback = this.db.prepare(`
+        SELECT * FROM history WHERE command LIKE ?
+        ORDER BY timestamp DESC LIMIT ?
+      `).all('%' + query + '%', limit);
+      return fallback.map(this.rowToEntry);
+    }
   }
 
   // Get most used commands
   getMostUsed(limit: number = 10): { command: string; count: number }[] {
-    const commandCounts = new Map<string, number>();
-
-    for (const entry of this.history) {
-      const count = commandCounts.get(entry.command) || 0;
-      commandCounts.set(entry.command, count + 1);
-    }
-
-    return Array.from(commandCounts.entries())
-      .map(([command, count]) => ({ command, count }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, limit);
+    if (!this.db) return [];
+    const rows = this.db.prepare(`
+      SELECT command, COUNT(*) as count 
+      FROM history 
+      GROUP BY command 
+      ORDER BY count DESC 
+      LIMIT ?
+    `).all(limit);
+    return rows.map((r: any) => ({ command: r.command, count: r.count }));
   }
 
   // Clear history
   clear(): void {
-    this.history = [];
-    this.saveToDisk();
+    if (!this.db) return;
+    this.db.exec('DELETE FROM history; DELETE FROM history_fts;');
   }
 
   // Clear history for a specific directory
   clearForCwd(cwd: string): void {
-    this.history = this.history.filter(entry => entry.cwd !== cwd);
-    this.saveToDisk();
+    if (!this.db) return;
+    this.db.prepare('DELETE FROM history WHERE cwd = ?').run(cwd);
   }
 
-  // Get unique working directories from history
-  getUniqueCwd(): string[] {
-    const cwdSet = new Set<string>();
-    for (const entry of this.history) {
-      cwdSet.add(entry.cwd);
-    }
-    return Array.from(cwdSet);
+  private rowToEntry(row: any): CommandHistoryEntry {
+    return {
+      command: row.command,
+      cwd: row.cwd,
+      timestamp: row.timestamp,
+      duration: row.duration,
+      exitCode: row.exit_code
+    };
   }
 
-  // Save history to disk
-  private saveToDisk(): void {
-    try {
-      const dir = path.dirname(this.historyFilePath);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
-      fs.writeFileSync(this.historyFilePath, JSON.stringify(this.history, null, 2));
-    } catch (error) {
-      console.error('Failed to save command history:', error);
-    }
-  }
-
-  // Get last N commands (for arrow key navigation)
+  // Get last N commands (unique)
   getRecentCommands(count: number = 50): string[] {
-    const commands: string[] = [];
-    for (let i = this.history.length - 1; i >= 0 && commands.length < count; i--) {
-      const cmd = this.history[i].command;
-      if (!commands.includes(cmd)) {
-        commands.push(cmd);
-      }
-    }
-    return commands;
+    if (!this.db) return [];
+    const rows = this.db.prepare('SELECT DISTINCT command FROM history ORDER BY timestamp DESC LIMIT ?').all(count);
+    return rows.map((r: any) => r.command);
   }
 }
 
-// Export singleton
 export const commandHistory = new CommandHistoryManager();
 export { commandHistory as CommandHistoryManager };
 export default commandHistory;

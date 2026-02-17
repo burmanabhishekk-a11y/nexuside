@@ -12,9 +12,9 @@ export interface AgentConfig {
   systemPrompt: string;
   model: { id: string; provider: ProviderType };
   tools: string[];
-  capabilities?: AgentCapability[];
-  temperature?: number;
-  maxTokens?: number;
+  capabilities: AgentCapability[];
+  temperature: number;
+  maxTokens: number;
 }
 
 export type AgentRole =
@@ -72,20 +72,30 @@ export interface Agent extends AgentConfig {
 export interface AgentTask {
   id: string;
   description: string;
-  context?: Record<string, unknown>;
+  input: string;
+  context: Record<string, unknown>;
   files?: Array<{ path: string; content: string }>;
   priority: 'low' | 'normal' | 'high' | 'critical';
   
-  // Extended fields for task queue
+  // Execution status
   agentId?: string;
   agentName?: string;
-  input?: string;
-  status?: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
-  createdAt?: Date;
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+  createdAt: Date;
   startedAt?: Date;
   completedAt?: Date;
   result?: string;
   error?: string;
+}
+
+export interface AgentExecutionResult {
+  agentId: string;
+  taskId: string;
+  success: boolean;
+  result?: string;
+  error?: string;
+  duration: number;
+  toolCalls?: string[];
 }
 
 export interface CompletedTask extends AgentTask {

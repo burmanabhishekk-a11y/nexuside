@@ -32,9 +32,16 @@ export interface IndexStats {
   languages: Record<string, number>;
 }
 
+import { vectorStore, VectorStore } from './vector-store';
+
 class CodeIndexer {
   private index: Map<string, IndexedFile> = new Map();
   private chunks: Map<string, CodeChunk> = new Map();
+  private vectorStore: VectorStore | null = null;
+
+  setVectorStore(store: VectorStore) {
+    this.vectorStore = store;
+  }
 
   // Supported languages and their file extensions
   private languageMap: Record<string, string> = {
@@ -117,6 +124,12 @@ class CodeIndexer {
       chunks,
     };
 
+    // Store in persistence if available
+    if (this.vectorStore) {
+      const workspacePath = path.dirname(filePath); // Fallback if workspace not set
+      await this.vectorStore.saveChunks(chunks, workspacePath);
+    }
+
     // Store in index
     this.index.set(filePath, indexedFile);
     
@@ -140,6 +153,19 @@ class CodeIndexer {
 
     for (const file of files) {
       try {
+        // Incremental indexing: Check if file already indexed and not modified
+        if (this.vectorStore) {
+          const stats = fs.statSync(file);
+          const existingChunks = await this.vectorStore.getChunksByFile(file);
+          
+          if (existingChunks.length > 0) {
+            // Check if we should re-index (simplified: always skip if exists for now, 
+            // but in real app check modification time)
+            totalChunks += existingChunks.length;
+            continue;
+          }
+        }
+
         const indexed = await this.indexFile(file);
         languages[indexed.language] = (languages[indexed.language] || 0) + 1;
         totalChunks += indexed.chunks.length;

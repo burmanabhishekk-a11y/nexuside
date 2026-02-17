@@ -105,7 +105,7 @@ export class OllamaProvider extends OpenAICompatibleProvider {
     try {
       const response = await fetch('http://localhost:11434/api/tags');
       if (response.ok) {
-        const data = await response.json();
+        const data = await response.json() as any;
         this.availableModels = data.models?.map((m: { name: string }) => ({
           id: m.name,
           name: m.name,
@@ -171,7 +171,7 @@ export class OllamaProvider extends OpenAICompatibleProvider {
       throw new Error(`Ollama API error: ${response.status} - ${error}`);
     }
 
-    const data = await response.json();
+    const data = await response.json() as any;
     const choice = data.choices[0];
     
     return this.createResponse(

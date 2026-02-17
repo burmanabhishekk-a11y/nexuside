@@ -1,8 +1,7 @@
-// ===== PTY Manager - Terminal Backend =====
-// Manages pseudo-terminal processes for the integrated terminal
-
 import * as pty from 'node-pty';
 import * as os from 'os';
+import * as path from 'path';
+import * as fs from 'fs';
 import { EventEmitter } from 'events';
 import { TerminalInstance, ShellInfo, TerminalOptions } from '../../shared/types/terminal.types';
 
@@ -25,7 +24,8 @@ export interface PTYData {
 
 class PTYManager extends EventEmitter {
   private processes: Map<string, PTYProcess> = new Map();
-  private eventEmitter: pty.IPty | null = null;
+  private stateFilePath: string = path.join(os.homedir(), '.nexus-ide', 'terminal-sessions.json');
+  private defaultShells: ShellInfo[] = [];
 
   constructor() {
     super();
@@ -58,7 +58,6 @@ class PTYManager extends EventEmitter {
     }
   }
 
-  private defaultShells: ShellInfo[] = [];
 
   // Get list of available shells
   getAvailableShells(): ShellInfo[] {
@@ -119,6 +118,9 @@ class PTYManager extends EventEmitter {
       shellArgs = ['--login'];
     }
 
+    // Load project-specific environment variables if an .env file exists
+    const projectEnv = this.loadProjectEnv(cwd);
+
     // Create PTY process
     const ptyProcess = pty.spawn(shellExec, shellArgs, {
       name: 'xterm-256color',
@@ -127,6 +129,7 @@ class PTYManager extends EventEmitter {
       cwd,
       env: {
         ...process.env,
+        ...projectEnv,
         ...options.env,
         TERM: 'xterm-256color',
       } as { [key: string]: string },
@@ -247,12 +250,83 @@ class PTYManager extends EventEmitter {
     };
   }
 
+  async saveSessions(): Promise<void> {
+    const sessions = Array.from(this.processes.values()).map(p => ({
+      id: p.id,
+      shell: p.shell,
+      cwd: p.cwd,
+      title: `${this.getShellName(p.shell)} - ${p.cwd}`,
+      createdAt: p.createdAt
+    }));
+
+    try {
+      const dir = path.dirname(this.stateFilePath);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(this.stateFilePath, JSON.stringify(sessions, null, 2));
+    } catch (err) {
+      console.error('Failed to save terminal sessions:', err);
+    }
+  }
+
+  async restoreSessions(): Promise<TerminalInstance[]> {
+    if (!fs.existsSync(this.stateFilePath)) return [];
+
+    try {
+      const data = fs.readFileSync(this.stateFilePath, 'utf-8');
+      const sessions = JSON.parse(data);
+      const restored: TerminalInstance[] = [];
+
+      for (const session of sessions) {
+        try {
+          const instance = await this.createTerminal(session.id, {
+            shell: session.shell,
+            cwd: session.cwd
+          });
+          restored.push(instance);
+        } catch (err) {
+          console.warn(`Failed to restore session ${session.id}:`, err);
+        }
+      }
+
+      return restored;
+    } catch (err) {
+      console.error('Failed to restore terminal sessions:', err);
+      return [];
+    }
+  }
+
   // Clean up all terminals
   dispose(): void {
     for (const [id] of this.processes) {
       this.close(id);
     }
     this.processes.clear();
+  }
+
+  // Load environment variables from .env file in the directory
+  private loadProjectEnv(dir: string): Record<string, string> {
+    const envPath = path.join(dir, '.env');
+    if (!fs.existsSync(envPath)) return {};
+
+    try {
+      const content = fs.readFileSync(envPath, 'utf-8');
+      const env: Record<string, string> = {};
+      
+      content.split('\n').forEach(line => {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) return;
+        
+        const [key, ...valueParts] = trimmed.split('=');
+        if (key && valueParts.length > 0) {
+          env[key.trim()] = valueParts.join('=').trim().replace(/^['"]|['"]$/g, '');
+        }
+      });
+      
+      return env;
+    } catch (err) {
+      console.warn(`Failed to load .env from ${dir}:`, err);
+      return {};
+    }
   }
 }
 

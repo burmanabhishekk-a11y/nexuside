@@ -7,7 +7,7 @@
     "dev": "concurrently \"npm run dev:main\" \"npm run dev:renderer\"",
     "dev:main": "electron-vite dev",
     "dev:renderer": "vite dev --config vite.renderer.config.ts",
-    "build": "vite build --config vite.renderer.config.ts && electron-vite build && tsc -p tsconfig.backend.json --skipLibCheck --noEmit false 2>/dev/null || true",
+    "build": "vite build --config vite.renderer.config.ts && electron-vite build && tsc -p tsconfig.backend.json --skipLibCheck --noEmit false",
     "build:win": "npm run build && electron-builder --win",
     "build:mac": "npm run build && electron-builder --mac",
     "build:linux": "npm run build && electron-builder --linux",
@@ -63,6 +63,7 @@
     "zustand": "^4.5.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.58.2",
     "@types/express": "^4.17.0",
     "@types/node": "^20.14.0",
     "@types/react": "^18.3.0",
@@ -77,6 +78,7 @@
     "electron-builder": "^24.13.0",
     "electron-vite": "^2.3.0",
     "eslint": "^9.6.0",
+    "playwright-core": "^1.58.2",
     "postcss": "^8.4.0",
     "prettier": "^3.3.0",
     "tailwindcss": "^3.4.0",

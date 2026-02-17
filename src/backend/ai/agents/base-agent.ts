@@ -1,5 +1,5 @@
 
-import { Agent, AgentTask, AgentExecutionResult, AgentStatus } from '../../../shared/types/agent.types';
+import { Agent, AgentTask, AgentExecutionResult, AgentStatus, AgentRole, AgentCapability } from '../../../shared/types/agent.types';
 import { AIEngine } from '../engine';
 import { Tool, ToolRegistry } from './tools';
 import { v4 as uuidv4 } from 'uuid';
@@ -7,10 +7,10 @@ import { v4 as uuidv4 } from 'uuid';
 export abstract class BaseAgent implements Agent {
   id: string;
   name: string;
-  role: any;
+  role: AgentRole;
   description: string;
   status: AgentStatus = 'idle';
-  capabilities: any[] = [];
+  capabilities: AgentCapability[] = [];
   createdAt: Date = new Date();
   taskHistory: any[] = [];
   memory: any[] = [];
@@ -28,11 +28,12 @@ export abstract class BaseAgent implements Agent {
   constructor(
     config: {
       name: string;
-      role: any;
+      role: AgentRole;
       description: string;
       model?: { id: string; provider: any };
       systemPrompt: string;
       tools?: string[];
+      capabilities?: AgentCapability[];
     },
     aiEngine: AIEngine,
     toolRegistry: ToolRegistry
@@ -44,6 +45,7 @@ export abstract class BaseAgent implements Agent {
     this.systemPrompt = config.systemPrompt;
     this.model = config.model || { id: 'gpt-4', provider: 'openai' };
     this.tools = config.tools || [];
+    this.capabilities = config.capabilities || [];
     this.aiEngine = aiEngine;
     this.toolRegistry = toolRegistry;
   }
@@ -55,6 +57,8 @@ export abstract class BaseAgent implements Agent {
     this.status = 'working';
     const startTime = Date.now();
     const toolCalls: string[] = [];
+
+    console.log(`[BaseAgent] Starting task: ${task.id} for agent: ${this.name}`);
 
     try {
       // 1. Prepare context and history
@@ -70,7 +74,7 @@ export abstract class BaseAgent implements Agent {
 
       while (turn < maxTurns) {
         turn++;
-        console.log(`[${this.name}] Turn ${turn}`);
+        console.log(`[${this.name}] Turn ${turn}/${maxTurns}`);
 
         // Call AI
         const response = await this.callAI(messages);
@@ -79,67 +83,71 @@ export abstract class BaseAgent implements Agent {
         messages.push({ role: 'assistant', content });
 
         // Check for tool calls
-        // For now, we use a simple regex or JSON parsing if the model is instructed to output JSON.
-        // Let's assume the model outputs a specific BLOCK for tool calls.
-        // Format: 
-        // Thought: ...
-        // Action: tool_name
-        // Action Input: { ... }
-        
         const toolCall = this.parseToolCall(content);
 
         if (toolCall) {
-          console.log(`[${this.name}] Executing tool: ${toolCall.name}`);
+          console.log(`[${this.name}] Found Action: ${toolCall.name} with input: ${JSON.stringify(toolCall.args)}`);
           toolCalls.push(toolCall.name);
           
           try {
             const tool = this.toolRegistry.get(toolCall.name);
             if (!tool) throw new Error(`Tool not found: ${toolCall.name}`);
 
-            // Validation?
-            
             const result = await tool.execute(toolCall.args);
-            const resultStr = typeof result === 'string' ? result : JSON.stringify(result);
+            const resultStr = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+
+            console.log(`[${this.name}] Tool Output (${toolCall.name}) received: ${resultStr.substring(0, 100)}...`);
 
             messages.push({ 
               role: 'user', 
-              content: `Tool Output (${toolCall.name}): ${resultStr}\n\nContinue with your thought process.` 
+              content: `Observation: ${resultStr}\n\nThought: Based on the observation, what is my next step?` 
             });
 
           } catch (err: any) {
-            console.error(`[${this.name}] Tool error:`, err);
+            console.error(`[${this.name}] Tool execution failed (${toolCall.name}):`, err.message);
             messages.push({ 
               role: 'user', 
-              content: `Tool Error (${toolCall.name}): ${err.message}\n\nPlease analyze usage and try again or try different approach.` 
+              content: `Observation (Error): ${err.message}\n\nThought: The tool execution failed. How should I adjust?` 
             });
           }
         } else {
-          // No tool call detected, treat as final answer or intermediate thought
-          // If it contains "Final Answer:", we are done.
+          // No tool call detected, check for final answer
           if (content.includes('Final Answer:')) {
             finalResult = content.split('Final Answer:')[1].trim();
+            console.log(`[${this.name}] Final Answer provided.`);
             break;
           }
           
-          // If no tool and no final answer, but we are just chatting?
-          // We'll assumr if it doesn't try to act, it is the answer.
-          finalResult = content;
-          break;
+          // Fallback: If it's the last turn or we can't find a tool/final answer, use the content
+          if (turn === maxTurns) {
+            console.warn(`[${this.name}] Max turns reached. Using last response as final.`);
+            finalResult = content;
+          } else {
+            // Encourage the agent to use the format if it didn't
+            messages.push({
+                role: 'user',
+                content: 'Thought: I need to continue my reasoning or provide a Final Answer using the specified format.'
+            });
+          }
         }
       }
 
       this.status = 'idle';
+      const duration = Date.now() - startTime;
+      console.log(`[${this.name}] Task completed in ${duration}ms`);
+
       return {
         agentId: this.id,
         taskId: task.id,
         success: true,
-        result: finalResult,
-        duration: Date.now() - startTime,
+        result: finalResult || 'No final result produced.',
+        duration,
         toolCalls
       };
 
     } catch (error: any) {
       this.status = 'error';
+      console.error(`[${this.name}] Agent execution error:`, error.message);
       return {
         agentId: this.id,
         taskId: task.id,
@@ -165,21 +173,19 @@ export abstract class BaseAgent implements Agent {
   }
 
   private parseToolCall(content: string): { name: string; args: any } | null {
-      // Regex for ReAct pattern
-      // Action: tool_name
-      // Action Input: {json}
-      
       const actionMatch = content.match(/Action:\s*(\w+)/);
       const inputMatch = content.match(/Action Input:\s*(\{[\s\S]*?\})/);
 
       if (actionMatch && inputMatch) {
           try {
+              // Try to find the JSON block if it's messy
+              let jsonStr = inputMatch[1];
               return {
                   name: actionMatch[1],
-                  args: JSON.parse(inputMatch[1])
+                  args: JSON.parse(jsonStr)
               };
           } catch (e) {
-              console.error('Failed to parse Action Input JSON');
+              console.error('[BaseAgent] JSON parse error for Action Input:', e);
           }
       }
       return null;
@@ -188,31 +194,32 @@ export abstract class BaseAgent implements Agent {
   protected buildSystemPrompt(): string {
     const toolDefs = this.tools.map(name => {
         const tool = this.toolRegistry.get(name);
-        return tool ? `- ${tool.name}: ${tool.description}\n  Schema: ${JSON.stringify(tool.schema)}` : '';
+        return tool ? `- ${tool.name}: ${tool.description}\n  Parameters: ${JSON.stringify(tool.schema)}` : '';
     }).join('\n');
 
     return `${this.systemPrompt}
 
-You have access to the following tools:
-${toolDefs}
+You operate in a ReAct (Reasoning and Acting) loop. You must follow this format EXACTLY:
 
-Use the following format:
 Thought: you should always think about what to do
 Action: the action to take, should be one of [${this.tools.join(', ')}]
 Action Input: the input to the action as a valid JSON object
-Observation: the result of the action
+Observation: the result of the action (this will be provided to you)
 ... (this Thought/Action/Action Input/Observation can repeat N times)
 Thought: I now know the final answer
 Final Answer: the final answer to the original input task
+
+Available Tools:
+${toolDefs}
 
 Begin!`;
   }
 
   protected buildTaskPrompt(task: AgentTask): string {
-    let prompt = `Task: ${task.description || task.input}`;
+    let prompt = `Task: ${task.input}\nDescription: ${task.description}`;
     
-    if (task.context) {
-        prompt += `\nContext: ${JSON.stringify(task.context)}`;
+    if (task.context && Object.keys(task.context).length > 0) {
+        prompt += `\nContext: ${JSON.stringify(task.context, null, 2)}`;
     }
     
     return prompt;
