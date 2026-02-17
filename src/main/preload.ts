@@ -94,6 +94,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
       tables: (id: string) => ipcRenderer.invoke('db:mysql:tables', id),
       disconnect: (id: string) => ipcRenderer.invoke('db:mysql:disconnect', id),
     },
+    neon: {
+      connect: (id: string, connectionString: string) => ipcRenderer.invoke('db:neon:connect', id, connectionString),
+      query: (id: string, sql: string) => ipcRenderer.invoke('db:neon:query', id, sql),
+      tables: (id: string) => ipcRenderer.invoke('db:neon:tables', id),
+      disconnect: (id: string) => ipcRenderer.invoke('db:neon:disconnect', id),
+    },
     getPoolStats: () => ipcRenderer.invoke('db:pool:stats'),
   },
 
@@ -127,5 +133,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('ai:streamChunk', subscription);
       return () => ipcRenderer.removeListener('ai:streamChunk', subscription);
     },
+  },
+
+  // Extensions
+  extensions: {
+    list: () => ipcRenderer.invoke('extension:list'),
+    install: (id: string) => ipcRenderer.invoke('extension:install', id),
+    uninstall: (id: string) => ipcRenderer.invoke('extension:uninstall', id),
   }
 });

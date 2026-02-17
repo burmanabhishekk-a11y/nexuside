@@ -7,6 +7,8 @@ import git from 'isomorphic-git';
 import { ptyManager, commandHistory } from '../backend/terminal';
 import { dbPoolManager } from '../backend/database';
 import { aiEngine, AIEngine } from '../backend/ai';
+import { workflowService } from '../backend/n8n/workflow-service';
+import { extensionManager } from '../backend/extensions/extension-manager';
 
 class NexusIDE {
   private mainWindow: BrowserWindow | null = null;
@@ -17,6 +19,9 @@ class NexusIDE {
 
   private async initialize() {
     await app.whenReady();
+
+    // Initialize extensions
+    await extensionManager.initialize();
 
     // Create main window
     this.createMainWindow();
@@ -449,6 +454,186 @@ class NexusIDE {
       } catch (err: any) {
         throw new Error(`Disconnect failed: ${err.message}`);
       }
+    });
+
+    // ===== WORKFLOWS =====
+    ipcMain.handle('workflow:trigger', async (_event, type: string, payload: any) => {
+      try {
+        return await workflowService.trigger({ type: type as any, payload });
+      } catch (err: any) {
+        throw new Error(`Workflow failed: ${err.message}`);
+      }
+    });
+
+    // ===== TERMINAL =====
+    ipcMain.handle('terminal:getShells', async () => {
+      return ptyManager.getAvailableShells();
+    });
+
+    ipcMain.handle('terminal:getDefaultShell', async () => {
+      return ptyManager.getDefaultShell();
+    });
+
+    ipcMain.handle('terminal:create', async (_event, terminalId: string, options?: any) => {
+      try {
+        return await ptyManager.createTerminal(terminalId, options);
+      } catch (err: any) {
+        throw new Error(`Failed to create terminal: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('terminal:write', async (_event, terminalId: string, data: string) => {
+      try {
+        ptyManager.write(terminalId, data);
+        return true;
+      } catch (err: any) {
+        throw new Error(`Failed to write to terminal: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('terminal:resize', async (_event, terminalId: string, cols: number, rows: number) => {
+      try {
+        ptyManager.resize(terminalId, cols, rows);
+        return true;
+      } catch (err: any) {
+        throw new Error(`Failed to resize terminal: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('terminal:close', async (_event, terminalId: string) => {
+      try {
+        ptyManager.close(terminalId);
+        return true;
+      } catch (err: any) {
+        throw new Error(`Failed to close terminal: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('terminal:info', async (_event, terminalId: string) => {
+      return ptyManager.getTerminalInfo(terminalId);
+    });
+
+    ipcMain.handle('terminal:getHistory', async (_event, cwd?: string, limit?: number) => {
+      return commandHistory.getHistory(cwd, limit);
+    });
+
+    ipcMain.handle('terminal:searchHistory', async (_event, query: string, limit?: number) => {
+      return commandHistory.search(query, limit);
+    });
+
+    ipcMain.handle('terminal:addToHistory', async (_event, entry: any) => {
+      commandHistory.addEntry(entry);
+      return true;
+    });
+
+    // ===== AI ENGINE =====
+    ipcMain.handle('ai:getProviders', async () => {
+      return aiEngine.getAllModels().map(m => m.provider);
+    });
+
+    ipcMain.handle('ai:getModels', async (_event, provider?: string) => {
+      if (provider) {
+        return aiEngine.getModelsForProvider(provider as any);
+      }
+      return aiEngine.getAllModels();
+    });
+
+    ipcMain.handle('ai:isProviderAvailable', async (_event, provider: string) => {
+      return aiEngine.isProviderAvailable(provider as any);
+    });
+
+    ipcMain.handle('ai:initializeProvider', async (_event, provider: string, apiKey?: string, options?: any) => {
+      try {
+        await aiEngine.initializeProvider(provider as any, apiKey, options);
+        return true;
+      } catch (err: any) {
+        throw new Error(`Failed to initialize provider: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('ai:getDefaultProvider', async () => {
+      const provider = aiEngine.getDefaultProvider();
+      return provider?.provider;
+    });
+
+    ipcMain.handle('ai:setDefaultProvider', async (_event, provider: string) => {
+      aiEngine.setDefaultProvider(provider as any);
+      return true;
+    });
+
+    ipcMain.handle('ai:createSession', async (_event, options: any) => {
+      return aiEngine.createSession(options);
+    });
+
+    ipcMain.handle('ai:getSession', async (_event, sessionId: string) => {
+      return aiEngine.getSession(sessionId);
+    });
+
+    ipcMain.handle('ai:deleteSession', async (_event, sessionId: string) => {
+      return aiEngine.deleteSession(sessionId);
+    });
+
+    ipcMain.handle('ai:chat', async (_event, sessionId: string, message: string, options?: any) => {
+      try {
+        return await aiEngine.complete(sessionId, message, options);
+      } catch (err: any) {
+        throw new Error(`AI chat failed: ${err.message}`);
+      }
+    });
+
+    ipcMain.handle('ai:getHistory', async (_event, sessionId: string) => {
+      const session = aiEngine.getSession(sessionId);
+      return session?.messages || [];
+    });
+
+    ipcMain.handle('ai:clearHistory', async (_event, sessionId: string, keepSystemPrompt?: boolean) => {
+      const session = aiEngine.getSession(sessionId);
+      if (session) {
+        if (keepSystemPrompt) {
+          session.messages = session.messages.filter(m => m.role === 'system');
+        } else {
+          session.messages = [];
+        }
+      }
+      return true;
+    });
+
+    ipcMain.handle('ai:getStatus', async () => {
+      return aiEngine.getStatus();
+    });
+
+    ipcMain.handle('ai:getCircuitBreakerStats', async (_event, provider: string) => {
+      return aiEngine.getCircuitBreakerStats(provider as any);
+    });
+
+    ipcMain.handle('ai:resetCircuitBreaker', async (_event, provider: string) => {
+      return aiEngine.resetCircuitBreaker(provider as any);
+    });
+
+    ipcMain.handle('ai:forceOpenCircuitBreaker', async (_event, provider: string) => {
+      return aiEngine.forceOpenCircuitBreaker(provider as any);
+    });
+
+    ipcMain.handle('ai:forceCloseCircuitBreaker', async (_event, provider: string) => {
+      return aiEngine.forceOpenCircuitBreaker(provider as any);
+    });
+
+    ipcMain.handle('ai:setFallbackChain', async (_event, primary: string, fallbacks: string[]) => {
+      aiEngine.setFallbackChain(primary as any, fallbacks as any);
+      return true;
+    });
+
+    // ===== EXTENSIONS =====
+    ipcMain.handle('extension:list', async () => {
+      return extensionManager.getExtensions();
+    });
+
+    ipcMain.handle('extension:install', async (_event, id: string) => {
+      return await extensionManager.installExtension(id);
+    });
+
+    ipcMain.handle('extension:uninstall', async (_event, id: string) => {
+      return await extensionManager.uninstallExtension(id);
     });
   }
 }

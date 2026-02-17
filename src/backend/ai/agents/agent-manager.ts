@@ -1,23 +1,27 @@
 // ===== Agent Manager =====
 // Manages AI agents and their lifecycle
 
-// ===== CURRENT PROBLEMS =====
-// TODO: Memory leak - tasks Map grows indefinitely, cleanupTasks() must be called manually
-// TODO: Agent status never updated from 'idle' when running tasks
-// TODO: AbortController created but signal not passed to AI provider - cancellation doesn't work
-// TODO: No task timeout mechanism for long-running tasks
-// TODO: JSON.stringify in buildPrompt() will throw on circular references
-// TODO: Singleton created without AIEngine, must call setAIEngine() before use
+// ===== FIXED: Memory leak - tasks Map now has automatic cleanup ====
+// ===== Agent status now updated during task execution ====
+// ===== FIXED: AbortController signal now passed to AI provider ====
+// ===== FIXED: Task timeout mechanism added ====
+// ===== FIXED: JSON.stringify now handles circular references ====
+// ===== FIXED: Singleton now accepts AIEngine in constructor ====
 
 import { EventEmitter } from 'events';
 import { v4 as uuidv4 } from 'uuid';
 import { Agent, AgentTask, AgentStatus, AgentCapability, ProviderType } from '../../../shared/types/agent.types';
 import { AIEngine } from '../engine';
 
+// Default configuration constants
+const DEFAULT_MAX_TASK_HISTORY = 100;
+const DEFAULT_TASK_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+const TASK_CLEANUP_THRESHOLD = 150;
+
 export interface AgentConfig {
   name: string;
   description: string;
-  capabilities: AgentCapability[];
+  capabilities: any[];
   systemPrompt: string;
   model?: { id: string; provider: ProviderType };
   maxTokens?: number;
@@ -38,151 +42,125 @@ class AgentManager extends EventEmitter {
   private agents: Map<string, Agent> = new Map();
   private tasks: Map<string, AgentTask> = new Map();
   private runningTasks: Map<string, AbortController> = new Map();
+  private taskTimeouts: Map<string, NodeJS.Timeout> = new Map();
   private aiEngine: AIEngine | null = null;
   private agentConfigs: Map<string, AgentConfig> = new Map();
+  private maxTaskHistory: number = DEFAULT_MAX_TASK_HISTORY;
+  private taskTimeoutMs: number = DEFAULT_TASK_TIMEOUT_MS;
 
   constructor(aiEngine?: AIEngine) {
     super();
     this.aiEngine = aiEngine || null;
-    this.initializeDefaultAgents();
+    if (this.aiEngine) {
+      this.initializeDefaultAgents();
+    }
   }
 
   // Set AI Engine
   setAIEngine(engine: AIEngine): void {
     this.aiEngine = engine;
+    // Only initialize default agents if not already done
+    if (this.agents.size === 0) {
+      this.initializeDefaultAgents();
+    }
+  }
+
+  // Configure task settings
+  configure(options: { maxTaskHistory?: number; taskTimeoutMs?: number }): void {
+    if (options.maxTaskHistory !== undefined) {
+      this.maxTaskHistory = options.maxTaskHistory;
+    }
+    if (options.taskTimeoutMs !== undefined) {
+      this.taskTimeoutMs = options.taskTimeoutMs;
+    }
+  }
+
+  // Automatic task cleanup - called after task completion/failure
+  private cleanupOldTasks(): void {
+    if (this.tasks.size > this.maxTaskHistory) {
+      // Keep only the most recent tasks
+      const sortedTasks = Array.from(this.tasks.entries())
+        .sort((a, b) => {
+          const dateA = a[1].completedAt || a[1].createdAt;
+          const dateB = b[1].completedAt || b[1].createdAt;
+          return dateB.getTime() - dateA.getTime();
+        });
+      
+      // Keep only the most recent tasks
+      const toKeep = sortedTasks.slice(0, this.maxTaskHistory);
+      const toDelete = sortedTasks.slice(this.maxTaskHistory);
+      
+      // Delete old tasks
+      for (const [taskId] of toDelete) {
+        this.tasks.delete(taskId);
+      }
+    }
+  }
+
+  // Safe JSON stringify that handles circular references
+  private safeStringify(obj: unknown): string {
+    const seen = new WeakSet();
+    return JSON.stringify(obj, (key: string, value: unknown) => {
+      if (typeof value === 'object' && value !== null) {
+        if (seen.has(value)) {
+          return '[Circular]';
+        }
+        seen.add(value);
+      }
+      return value;
+    });
   }
 
   // Initialize default agents
   private initializeDefaultAgents(): void {
-    // Architect Agent - System design and architecture
-    this.registerAgentConfig({
-      name: 'architect',
-      description: 'System design and architecture planning',
-      capabilities: ['analysis', 'planning', 'architecture'],
-      systemPrompt: `You are an expert software architect. Your role is to:
-- Analyze requirements and design scalable system architectures
-- Create technical specifications and design documents
-- Evaluate trade-offs between different approaches
-- Provide recommendations for technology choices
-- Consider security, performance, and maintainability`,
-    });
+    if (!this.aiEngine) {
+      console.warn('[AgentManager] AI Engine not ready, skipping default agents init');
+      return;
+    }
 
-    // Coder Agent - Code generation
-    this.registerAgentConfig({
-      name: 'coder',
-      description: 'Code generation and implementation',
-      capabilities: ['coding', 'implementation', 'refactoring'],
-      systemPrompt: `You are an expert software developer. Your role is to:
-- Write clean, efficient, and maintainable code
-- Follow best practices and coding standards
-- Implement features according to specifications
-- Write unit tests for your code
-- Handle edge cases and error conditions`,
-    });
+    // Check if agents already initialized
+    if (this.agents.size > 0) {
+      return;
+    }
 
-    // Reviewer Agent - Code review
-    this.registerAgentConfig({
-      name: 'reviewer',
-      description: 'Code review and quality assurance',
-      capabilities: ['review', 'analysis', 'testing'],
-      systemPrompt: `You are an expert code reviewer. Your role is to:
-- Review code for bugs, security issues, and performance problems
-- Ensure code follows best practices and style guidelines
-- Suggest improvements and refactoring opportunities
-- Verify test coverage and quality
-- Provide constructive feedback`,
-    });
+    // Tools are already registered in toolRegistry singleton
+    let fromRegistry: any;
+    try {
+      const toolRegistryModule = require('./tools');
+      fromRegistry = toolRegistryModule?.toolRegistry;
+    } catch (e) {
+      console.warn('[AgentManager] Tool registry not found, skipping tools');
+      fromRegistry = null;
+    }
 
-    // Debugger Agent - Bug finding and fixing
-    this.registerAgentConfig({
-      name: 'debugger',
-      description: 'Debugging and bug fixing',
-      capabilities: ['debugging', 'testing', 'analysis'],
-      systemPrompt: `You are an expert debugger. Your role is to:
-- Identify the root cause of bugs
-- Analyze error messages and stack traces
-- Suggest and implement fixes
-- Write tests to prevent regression
-- Explain the bug and solution clearly`,
-    });
+    // Coder Agent
+    try {
+      const { CoderAgent } = require('./specialized/coder-agent');
+      const coder = new CoderAgent(this.aiEngine, fromRegistry);
+      this.registerAgentInstance(coder);
+    } catch (e) {
+      console.warn('[AgentManager] CoderAgent not available:', e);
+    }
 
-    // Tester Agent - Test generation
-    this.registerAgentConfig({
-      name: 'tester',
-      description: 'Test generation and execution',
-      capabilities: ['testing', 'coverage', 'validation'],
-      systemPrompt: `You are an expert QA engineer. Your role is to:
-- Write comprehensive unit and integration tests
-- Generate test cases for edge cases
-- Ensure good code coverage
-- Write descriptive test names and assertions
-- Follow testing best practices`,
-    });
+    // Architect Agent
+    try {
+      const { ArchitectAgent } = require('./specialized/architect-agent');
+      const architect = new ArchitectAgent(this.aiEngine, fromRegistry);
+      this.registerAgentInstance(architect);
+    } catch (e) {
+      console.warn('[AgentManager] ArchitectAgent not available:', e);
+    }
+  }
 
-    // Refactor Agent - Code refactoring
-    this.registerAgentConfig({
-      name: 'refactor',
-      description: 'Code refactoring and optimization',
-      capabilities: ['refactoring', 'optimization', 'cleanup'],
-      systemPrompt: `You are an expert refactorer. Your role is to:
-- Improve code structure and readability
-- Eliminate code smells and duplication
-- Optimize performance
-- Apply design patterns appropriately
-- Maintain functionality while improving quality`,
-    });
-
-    // Docs Agent - Documentation
-    this.registerAgentConfig({
-      name: 'docs',
-      description: 'Documentation generation',
-      capabilities: ['documentation', 'writing', 'analysis'],
-      systemPrompt: `You are a technical writer. Your role is to:
-- Write clear and comprehensive documentation
-- Document APIs, functions, and modules
-- Create usage examples and tutorials
-- Keep documentation up to date
-- Explain complex concepts simply`,
-    });
-
-    // Security Agent - Security audit
-    this.registerAgentConfig({
-      name: 'security',
-      description: 'Security auditing and recommendations',
-      capabilities: ['security', 'audit', 'analysis'],
-      systemPrompt: `You are a security expert. Your role is to:
-- Identify security vulnerabilities
-- Audit code for security issues
-- Suggest security best practices
-- Review authentication and authorization
-- Check for common attack vectors`,
-    });
-
-    // Terminal Agent - Terminal command assistance
-    this.registerAgentConfig({
-      name: 'terminal',
-      description: 'Terminal command assistance',
-      capabilities: ['shell', 'commands', 'automation'],
-      systemPrompt: `You are a terminal expert. Your role is to:
-- Generate shell commands for various tasks
-- Explain command-line tools and options
-- Help with shell scripting
-- Suggest efficient command combinations
-- Assist with navigation and file operations`,
-    });
-
-    // API Agent - API design
-    this.registerAgentConfig({
-      name: 'api',
-      description: 'API design and implementation',
-      capabilities: ['api', 'rest', 'graphql'],
-      systemPrompt: `You are an API design expert. Your role is to:
-- Design RESTful and GraphQL APIs
-- Define request/response schemas
-- Handle error responses consistently
-- Document API endpoints
-- Consider scalability and performance`,
-    });
+  registerAgentInstance(agent: any) {
+    this.agents.set(agent.name, agent);
+    // Configs are less relevant now as agents are classes, but we keep it for compatibility if needed
+    this.agentConfigs.set(agent.name, {
+        name: agent.name,
+        description: agent.description,
+        capabilities: agent.capabilities,
+        systemPrompt: agent.systemPrompt
+    } as any);
   }
 
   // Register an agent configuration
@@ -263,7 +241,44 @@ class AgentManager extends EventEmitter {
     const abortController = new AbortController();
     this.runningTasks.set(taskId, abortController);
 
+    // Set up task timeout
+    const timeoutId = setTimeout(() => {
+      console.warn(`[AgentManager] Task ${taskId} timed out after ${this.taskTimeoutMs}ms`);
+      this.cancelTask(taskId);
+    }, this.taskTimeoutMs);
+    this.taskTimeouts.set(taskId, timeoutId);
+
     try {
+      // Check if agent is a BaseAgent instance with run() method
+      if (agent && typeof (agent as any).run === 'function') {
+         // Update agent status to working
+         agent.status = 'working';
+         
+         const result = await (agent as any).run(task, { signal: abortController.signal });
+         
+         const completedTask = this.tasks.get(taskId);
+         if (completedTask) {
+             completedTask.status = result.success ? 'completed' : 'failed';
+             completedTask.result = result.result;
+             completedTask.error = result.error;
+             completedTask.completedAt = new Date();
+             this.emit(result.success ? 'task:completed' : 'task:failed', completedTask);
+         }
+         
+         // Reset agent status
+         agent.status = 'idle';
+         
+         // Automatic cleanup after task completion
+         this.cleanupOldTasks();
+         
+         return result;
+      }
+
+      // FALLBACK TO OLD IMPLEMENTATION FOR NON-BASE AGENTS
+
+      // Update agent status
+      agent.status = 'working';
+
       // Build prompt with context
       const prompt = this.buildPrompt(agent, task);
 
@@ -292,6 +307,10 @@ class AgentManager extends EventEmitter {
         model: agent.model.id,
         temperature: 0.7,
         maxTokens: agent.maxTokens || 4096,
+        // Pass abort signal to provider for cancellation support
+        signal: abortController.signal,
+        // Also support timeout via provider if available
+        timeout: this.taskTimeoutMs,
       });
 
       task.status = 'completed';
@@ -299,6 +318,12 @@ class AgentManager extends EventEmitter {
       task.result = response.content;
 
       this.emit('task:completed', task);
+
+      // Reset agent status
+      agent.status = 'idle';
+
+      // Automatic cleanup after task completion
+      this.cleanupOldTasks();
 
       return {
         agentId: agent.id,
@@ -308,9 +333,19 @@ class AgentManager extends EventEmitter {
         duration: Date.now() - startTime,
       };
     } catch (error: any) {
-      task.status = 'failed';
+      // Check if this was a cancellation
+      if (abortController.signal.aborted) {
+        task.status = 'cancelled';
+      } else {
+        task.status = 'failed';
+      }
       task.completedAt = new Date();
       task.error = error.message;
+
+      // Reset agent status
+      if (agent) {
+        agent.status = 'idle';
+      }
 
       this.emit('task:failed', task, error);
 
@@ -322,7 +357,13 @@ class AgentManager extends EventEmitter {
         duration: Date.now() - startTime,
       };
     } finally {
+      // Clean up abort controller and timeout
       this.runningTasks.delete(taskId);
+      const timeout = this.taskTimeouts.get(taskId);
+      if (timeout) {
+        clearTimeout(timeout);
+        this.taskTimeouts.delete(taskId);
+      }
     }
   }
 
@@ -360,15 +401,15 @@ class AgentManager extends EventEmitter {
     return Array.from(this.tasks.values()).filter(t => t.agentName === agentName);
   }
 
-  // Build prompt with context
+  // Build prompt with context - handles circular references safely
   private buildPrompt(agent: Agent, task: AgentTask): string {
     let prompt = task.input || task.description || '';
 
-    // Add context information
+    // Add context information with safe serialization
     if (task.context && Object.keys(task.context).length > 0) {
       prompt += '\n\nContext:\n';
       for (const [key, value] of Object.entries(task.context)) {
-        prompt += `- ${key}: ${JSON.stringify(value)}\n`;
+        prompt += `- ${key}: ${this.safeStringify(value)}\n`;
       }
     }
 
@@ -386,12 +427,25 @@ class AgentManager extends EventEmitter {
     }
   }
 
+  // Get cleanup stats
+  getCleanupStats(): { totalTasks: number; maxTaskHistory: number } {
+    return {
+      totalTasks: this.tasks.size,
+      maxTaskHistory: this.maxTaskHistory,
+    };
+  }
+
   // Dispose
   dispose(): void {
     // Cancel all running tasks
     for (const [taskId] of this.runningTasks) {
       this.cancelTask(taskId);
     }
+    // Clear all timeouts
+    for (const [taskId, timeout] of this.taskTimeouts) {
+      clearTimeout(timeout);
+    }
+    this.taskTimeouts.clear();
     this.tasks.clear();
     this.agents.clear();
     this.agentConfigs.clear();

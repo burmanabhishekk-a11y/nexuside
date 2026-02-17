@@ -4,7 +4,7 @@
 import fs from 'fs';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
-import { embeddingEngine, EmbeddingResult } from './embedding-engine';
+import { embeddingEngine } from './embedding-engine';
 
 export interface CodeChunk {
   id: string;
@@ -71,8 +71,9 @@ class CodeIndexer {
     '.dockerfile': 'dockerfile',
   };
 
-  // Patterns for code structure detection
-  private patterns = {
+  // Patterns for code structure detection (reserved for future use)
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  private _patterns = {
     // TypeScript/JavaScript
     function: /(?:function\s+|(\w+)\s*=\s*(?:async\s+)?(?:\([^)]*\)|[^=])\s*=>|(\w+)\s*\([^)]*\)\s*(?::\s*[^=]+)?\s*\{)/g,
     class: /(?:class\s+(\w+)(?:\s+extends\s+\w+)?(?:\s+implements\s+\w+(?:\s*,\s*\w+)*)?\s*\{)/g,
@@ -199,7 +200,7 @@ class CodeIndexer {
   }
 
   // Extract functions and classes from code
-  private extractFunctions(content: string, language: string): Array<{
+  private extractFunctions(content: string, _language: string): Array<{
     name: string;
     content: string;
     startLine: number;

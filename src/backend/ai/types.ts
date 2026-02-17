@@ -1,6 +1,6 @@
 // AI Engine Type Definitions
 
-export type ModelProvider = 'openai' | 'anthropic' | 'google' | 'ollama' | 'local';
+export type ModelProvider = 'openai' | 'anthropic' | 'google' | 'ollama' | 'local' | 'n8n';
 
 export interface AIModel {
   id: string;

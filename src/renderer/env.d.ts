@@ -101,5 +101,10 @@ interface Window {
       // Stream events
       onStreamChunk: (callback: (data: any) => void) => () => void;
     };
+    extensions: {
+      list: () => Promise<any[]>;
+      install: (id: string) => Promise<boolean>;
+      uninstall: (id: string) => Promise<boolean>;
+    };
   };
 }

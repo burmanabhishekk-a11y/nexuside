@@ -342,6 +342,7 @@ export class DockerTool {
 
 // Export all tools
 export const fileTool = new FileTool();
+export const tool = fileTool; // Alias for compatibility
 export const terminalTool = new TerminalTool();
 export const gitTool = new GitTool();
 export const searchTool = new SearchTool();

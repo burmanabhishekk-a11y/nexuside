@@ -88,8 +88,9 @@
     "appId": "com.nexus.ide",
     "productName": "Nexus IDE",
     "directories": {
-      "output": "release"
+      "output": "build-output"
     },
+    "buildDependenciesFromSource": false,
     "files": [
       "out/**/*",
       "out/**/*",

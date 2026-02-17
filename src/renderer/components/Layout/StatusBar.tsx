@@ -15,13 +15,14 @@ export function StatusBar() {
       {/* Left side */}
       <div className="flex items-center gap-3">
         {/* Git branch */}
-        <button className="flex items-center gap-1 hover:text-[#e6edf3] transition-colors px-1">
+        <button type="button" className="flex items-center gap-1 hover:text-[#e6edf3] transition-colors px-1">
           <GitBranch size={12} />
           <span>main</span>
         </button>
 
         {/* Errors & Warnings */}
         <button
+          type="button"
           className="flex items-center gap-2 hover:text-[#e6edf3] transition-colors px-1"
           onClick={toggleBottomPanel}
         >
@@ -57,13 +58,14 @@ export function StatusBar() {
         )}
 
         {/* AI Model indicator */}
-        <button className="flex items-center gap-1 hover:text-[#bc8cff] transition-colors px-1">
+        <button type="button" className="flex items-center gap-1 hover:text-[#bc8cff] transition-colors px-1">
           <Zap size={11} className="text-[#bc8cff]" />
           <span>Claude Sonnet 4</span>
         </button>
 
         {/* Theme Toggle */}
         <button
+          type="button"
           onClick={toggleEditorTheme}
           title={editorTheme === 'nexus-dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
           className="flex items-center hover:text-[#e6edf3] transition-colors px-1"
@@ -72,7 +74,7 @@ export function StatusBar() {
         </button>
 
         {/* Notifications */}
-        <button title="Notifications" className="flex items-center hover:text-[#e6edf3] transition-colors px-1">
+        <button type="button" title="Notifications" className="flex items-center hover:text-[#e6edf3] transition-colors px-1">
           <Bell size={12} />
         </button>
       </div>

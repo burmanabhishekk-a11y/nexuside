@@ -16,6 +16,7 @@ import { AnthropicProvider } from './providers/anthropic';
 import { GoogleProvider } from './providers/google';
 import { OllamaProvider } from './providers/ollama';
 import { LocalProvider } from './providers/local';
+import { N8nProvider } from './providers/n8n';
 import { CircuitBreakerProvider, createProviderChain, CircuitBreakerConfig } from './providers/circuit-breaker';
 import { SessionStore, SessionData } from '../session/session-store';
 
@@ -52,6 +53,7 @@ export class AIEngine {
     this.registerProviderWithCircuitBreaker(new GoogleProvider());
     this.registerProviderWithCircuitBreaker(new OllamaProvider());
     this.registerProviderWithCircuitBreaker(new LocalProvider());
+    this.registerProviderWithCircuitBreaker(new N8nProvider());
 
     if (config) {
       this.defaultProvider = config.defaultProvider || 'openai';
