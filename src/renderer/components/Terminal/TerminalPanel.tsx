@@ -1,16 +1,8 @@
 // ===== Terminal Panel Component =====
 // Main terminal panel using xterm.js with PTY support
 
-// ===== CURRENT PROBLEMS =====
-// TODO: Missing dependencies in useEffect - fitAddon, searchAddon, webLinksAddon used but not listed in deps array
-// TODO: Non-null assertion xtermRef.current! on line 85 could throw if terminal is disposed
-// TODO: Terminal.onData handler (line 77) has no cleanup - cannot be removed
-// TODO: Component returns null when !isActive (line 135) but terminal may not be properly disposed
-// TODO: No error boundary for terminal initialization failures
-// TODO: Race condition possible - check on line 32 could miss cleanup on rapid re-renders
-
-import React, { useEffect, useRef, useCallback } from 'react';
-import { Terminal } from '@xterm/xterm';
+import React, { useEffect, useRef, useCallback, useState } from 'react';
+import { Terminal, IDisposable } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -29,86 +21,147 @@ export function TerminalPanel({ terminalId, isActive }: TerminalPanelProps) {
   const xtermRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
   const searchAddonRef = useRef<SearchAddon | null>(null);
-  
-  const { 
-    writeToTerminal, 
-    resizeTerminal, 
+  const dataHandlerRef = useRef<IDisposable | null>(null);
+  const mountedRef = useRef(true);
+  const [initError, setInitError] = useState<string | null>(null);
+
+  const {
+    writeToTerminal,
+    resizeTerminal,
   } = useTerminalStore();
 
-  // Initialize xterm
+  // Track mount state to prevent race conditions
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Initialize xterm with proper error handling and cleanup
+  useEffect(() => {
+    // Prevent multiple initializations
     if (!terminalRef.current || xtermRef.current) return;
 
-    // Create xterm terminal
-    const terminal = new Terminal({
-      theme: DEFAULT_TERMINAL_THEME,
-      fontSize: 13,
-      fontFamily: 'Consolas, "Courier New", monospace',
-      cursorStyle: 'block',
-      cursorBlink: true,
-      cursorWidth: 8,
-      allowTransparency: false,
-      scrollback: 10000,
-      rows: 30,
-      cols: 120,
-      convertEol: true,
-    });
+    let terminal: Terminal | null = null;
+    let fitAddon: FitAddon | null = null;
+    let searchAddon: SearchAddon | null = null;
+    let webLinksAddon: WebLinksAddon | null = null;
+    let resizeObserver: ResizeObserver | null = null;
 
-    // Create addons
-    const fitAddon = new FitAddon();
-    const searchAddon = new SearchAddon();
-    const webLinksAddon = new WebLinksAddon();
-    
-    // Load addons
-    terminal.loadAddon(fitAddon);
-    terminal.loadAddon(searchAddon);
-    terminal.loadAddon(webLinksAddon);
+    const initTerminal = async () => {
+      try {
+        // Create xterm terminal
+        terminal = new Terminal({
+          theme: DEFAULT_TERMINAL_THEME,
+          fontSize: 13,
+          fontFamily: 'Consolas, "Courier New", monospace',
+          cursorStyle: 'block',
+          cursorBlink: true,
+          cursorWidth: 8,
+          allowTransparency: false,
+          scrollback: 10000,
+          rows: 30,
+          cols: 120,
+          convertEol: true,
+        });
 
-    // Try to load webgl addon (may fail on some systems)
-    try {
-      const webglAddon = new WebglAddon();
-      terminal.loadAddon(webglAddon);
-    } catch (e) {
-      console.warn('WebGL addon not available:', e);
-    }
+        // Create addons
+        fitAddon = new FitAddon();
+        searchAddon = new SearchAddon();
+        webLinksAddon = new WebLinksAddon();
 
-    // Open terminal in container
-    terminal.open(terminalRef.current);
-    fitAddon.fit();
+        // Load addons
+        terminal.loadAddon(fitAddon);
+        terminal.loadAddon(searchAddon);
+        terminal.loadAddon(webLinksAddon);
 
-    // Store refs
-    xtermRef.current = terminal;
-    fitAddonRef.current = fitAddon;
-    searchAddonRef.current = searchAddon;
+        // Try to load webgl addon (may fail on some systems)
+        try {
+          const webglAddon = new WebglAddon();
+          terminal.loadAddon(webglAddon);
+        } catch (e) {
+          console.warn('WebGL addon not available:', e);
+        }
 
-    // Set up data handler
-    terminal.onData((data) => {
-      writeToTerminal(terminalId, data);
-    });
+        // Open terminal in container
+        if (!terminalRef.current || !mountedRef.current) {
+          terminal.dispose();
+          return;
+        }
 
-    // Handle resize
-    const handleResize = () => {
-      if (fitAddonRef.current) {
-        fitAddonRef.current.fit();
-        const { cols, rows } = xtermRef.current!;
-        resizeTerminal(terminalId, cols, rows);
+        terminal.open(terminalRef.current);
+        fitAddon.fit();
+
+        // Store refs
+        xtermRef.current = terminal;
+        fitAddonRef.current = fitAddon;
+        searchAddonRef.current = searchAddon;
+
+        // Set up data handler with proper cleanup
+        dataHandlerRef.current = terminal.onData((data) => {
+          if (mountedRef.current) {
+            writeToTerminal(terminalId, data);
+          }
+        });
+
+        // Handle resize with null check
+        const handleResize = () => {
+          if (!mountedRef.current) return;
+          if (fitAddonRef.current && xtermRef.current) {
+            fitAddonRef.current.fit();
+            const { cols, rows } = xtermRef.current;
+            resizeTerminal(terminalId, cols, rows);
+          }
+        };
+
+        // Initial fit
+        handleResize();
+
+        // Set up resize observer
+        resizeObserver = new ResizeObserver(handleResize);
+        if (terminalRef.current) {
+          resizeObserver.observe(terminalRef.current);
+        }
+
+        // Focus terminal
+        terminal.focus();
+      } catch (error) {
+        console.error('Failed to initialize terminal:', error);
+        if (mountedRef.current) {
+          setInitError(error instanceof Error ? error.message : 'Failed to initialize terminal');
+        }
+        // Cleanup on error
+        terminal?.dispose();
       }
     };
 
-    // Initial fit
-    handleResize();
+    initTerminal();
 
-    // Set up resize observer
-    const resizeObserver = new ResizeObserver(handleResize);
-    resizeObserver.observe(terminalRef.current);
-
-    // Focus terminal
-    terminal.focus();
-
+    // Cleanup function
     return () => {
-      resizeObserver.disconnect();
-      terminal.dispose();
+      mountedRef.current = false;
+
+      // Disconnect resize observer
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      }
+
+      // Remove data handler
+      if (dataHandlerRef.current) {
+        dataHandlerRef.current.dispose();
+        dataHandlerRef.current = null;
+      }
+
+      // Dispose terminal
+      if (terminal) {
+        terminal.dispose();
+      }
+
+      // Clear refs
       xtermRef.current = null;
+      fitAddonRef.current = null;
+      searchAddonRef.current = null;
     };
   }, [terminalId, writeToTerminal, resizeTerminal]);
 
@@ -117,8 +170,8 @@ export function TerminalPanel({ terminalId, isActive }: TerminalPanelProps) {
     if (!xtermRef.current || !isActive) return;
 
     const handleData = (data: { terminalId: string; data?: string; type?: string; exitCode?: number }) => {
-      if (data.terminalId === terminalId && data.data) {
-        xtermRef.current?.write(data.data);
+      if (data.terminalId === terminalId && data.data && xtermRef.current) {
+        xtermRef.current.write(data.data);
       }
     };
 
@@ -132,21 +185,47 @@ export function TerminalPanel({ terminalId, isActive }: TerminalPanelProps) {
 
   // Handle fit on active state change
   useEffect(() => {
-    if (isActive && fitAddonRef.current) {
-      setTimeout(() => {
-        fitAddonRef.current?.fit();
-        xtermRef.current?.focus();
+    if (isActive && fitAddonRef.current && xtermRef.current) {
+      const timeoutId = setTimeout(() => {
+        if (mountedRef.current && fitAddonRef.current && xtermRef.current) {
+          fitAddonRef.current.fit();
+          xtermRef.current.focus();
+        }
       }, 10);
+
+      return () => clearTimeout(timeoutId);
     }
   }, [isActive]);
 
-  if (!isActive) return null;
+  // Show error state
+  if (initError) {
+    return (
+      <div className="h-full flex items-center justify-center bg-[#0d1117] text-[#f85149]">
+        <div className="text-center p-4">
+          <p className="font-medium">Terminal Error</p>
+          <p className="text-sm mt-2">{initError}</p>
+          <button
+            type="button"
+            className="mt-4 px-3 py-1 text-sm bg-[#21262d] rounded hover:bg-[#30363d] transition-colors"
+            onClick={() => window.location.reload()}
+          >
+            Reload
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Don't render if not active (but keep terminal running in background)
+  if (!isActive) {
+    return null;
+  }
 
   return (
     <div className="h-full flex flex-col bg-[#0d1117]">
       {/* Terminal container */}
-      <div 
-        ref={terminalRef} 
+      <div
+        ref={terminalRef}
         className="flex-1 overflow-hidden p-1"
         style={{ minHeight: '200px' }}
       />
